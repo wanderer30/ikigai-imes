@@ -1,12 +1,12 @@
 import { cn } from "@/lib/utils";
 
-/** Shared surface classes — blue/slate palette only */
+/** Shared surface classes — Papyrus paper palette */
 export const surfaces = {
-  shell: "bg-slate-100 dark:bg-slate-950",
-  panel: "bg-white dark:bg-slate-900",
-  panelBorder: "border-slate-200 dark:border-slate-800",
-  card: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800",
-  muted: "bg-slate-50 dark:bg-slate-800/50",
+  shell: "papyrus-canvas",
+  panel: "bg-[#fffef9]/80 backdrop-blur-[2px] dark:bg-slate-900/80",
+  panelBorder: "border-border",
+  card: "papyrus-paper rounded-lg",
+  muted: "bg-foreground/5 dark:bg-slate-800/50",
 } as const;
 
 export function statusBadge(

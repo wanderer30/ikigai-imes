@@ -54,13 +54,13 @@ export function MoldingTallySheetForm({
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
-        <CheckCircle2 className="h-16 w-16 text-blue-600 dark:text-blue-400" />
+        <CheckCircle2 className="h-16 w-16 text-primary" />
         <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Submission Successful</h2>
         <p className="text-center text-sm text-gray-500 dark:text-gray-400">
           The Molding Tally Sheet has been saved to the system.
         </p>
         <div className="flex gap-3 no-print">
-          <Button onClick={resetForAnother} className="bg-blue-600 text-white hover:bg-blue-700">Submit Another</Button>
+          <Button onClick={resetForAnother}>Submit Another</Button>
           <Button variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" />
             Print
@@ -87,7 +87,6 @@ export function MoldingTallySheetForm({
             type="submit"
             form="molding-tally-form"
             disabled={isSubmitting}
-            className="bg-blue-600 text-white hover:bg-blue-700"
           >
             {isSubmitting ? "Submitting..." : "Submit"}
           </Button>

@@ -64,15 +64,14 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
   }
 
   const desktopCollapsed = mounted && collapsed;
-  const panelClass = cn(surfaces.panel, "border-slate-200 dark:border-slate-800");
+  const panelClass = cn(surfaces.panel, surfaces.panelBorder);
 
   return (
     <div className={cn("flex h-screen overflow-hidden", surfaces.shell)}>
-      {/* Desktop sidebar — full height, same surface as topbar */}
+      {/* Desktop sidebar */}
       <aside
         className={cn(
-          "relative hidden shrink-0 flex-col border-r lg:flex",
-          panelClass,
+          "papyrus-sidebar relative hidden shrink-0 flex-col lg:flex",
           "transition-[width] duration-200 ease-in-out",
           desktopCollapsed ? "w-[4.5rem]" : "w-64",
         )}
@@ -89,10 +88,8 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
           aria-label={desktopCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={desktopCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           className={cn(
-            "absolute top-[1.125rem] -right-3 flex size-6 items-center justify-center rounded-full border",
-            surfaces.panelBorder,
-            surfaces.panel,
-            "text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400",
+            "absolute top-[1.125rem] -right-3 z-40 flex size-6 items-center justify-center rounded-full border",
+            "border-white/20 bg-[#1a365d] text-white/70 hover:text-white",
           )}
         >
           {desktopCollapsed ? (
@@ -104,7 +101,10 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
       </aside>
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className={cn("w-64 p-0", surfaces.panel)}>
+        <SheetContent
+          side="left"
+          className="w-64 border-none bg-[#1a365d] p-0 text-white"
+        >
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SidebarNav
             userRole={userRole}
@@ -115,8 +115,8 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
         </SheetContent>
       </Sheet>
 
-      {/* Main column — topbar + content share one connected block */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {/* Main column */}
+      <div className="papyrus-main-panel flex flex-col overflow-hidden">
         <header
           className={cn(
             "no-print flex h-14 shrink-0 items-center justify-between border-b px-4 lg:px-6",
@@ -128,31 +128,36 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
               type="button"
               variant="ghost"
               size="icon"
-              className="text-slate-600 lg:hidden dark:text-slate-400"
+              className="text-foreground/70 lg:hidden dark:text-muted-foreground"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
             >
               <Menu className="size-5" />
             </Button>
-            <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h1 className="font-heading text-base font-semibold text-foreground">
               {pageTitle}
             </h1>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <div className="hidden items-center gap-2 sm:flex">
-              <div className="flex size-8 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">
+              <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                 {getInitials(userName)}
               </div>
-              <span className="max-w-[140px] truncate text-sm text-slate-700 dark:text-slate-300">
+              <span className="max-w-[140px] truncate text-sm text-foreground/80 dark:text-muted-foreground">
                 {userName}
               </span>
             </div>
           </div>
         </header>
 
-        <main className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", surfaces.shell)}>
-          {isFullBleed ? children : children}
+        <main
+          className={cn(
+            "flex min-h-0 flex-1 flex-col overflow-hidden",
+            isFullBleed ? "bg-white dark:bg-slate-950" : "",
+          )}
+        >
+          {children}
         </main>
       </div>
     </div>

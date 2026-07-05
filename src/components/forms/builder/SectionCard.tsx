@@ -193,7 +193,6 @@ export function SectionCard({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-blue-600 text-white hover:bg-blue-700"
               onClick={() => {
                 removeSection(section.clientId);
                 setConfirmDelete(false);

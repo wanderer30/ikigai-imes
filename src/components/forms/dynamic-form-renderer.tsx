@@ -300,7 +300,7 @@ export function DynamicFormRenderer({
             </div>
           </div>
         ))}
-        <Button type="submit" className="bg-blue-600 text-white hover:bg-blue-700">
+        <Button type="submit">
           {submitLabel}
         </Button>
       </form>

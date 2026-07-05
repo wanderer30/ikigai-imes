@@ -46,7 +46,7 @@ export default async function FormsPage() {
                 <div className="mb-4" />
               )}
               <ButtonLink
-                className="w-full bg-blue-600 text-white hover:bg-blue-700"
+                className="w-full"
                 href={getDedicatedFillPath(form.name, form.id) ?? `/forms/${form.id}/fill`}
               >
                 <FileText className="mr-2 h-4 w-4" />

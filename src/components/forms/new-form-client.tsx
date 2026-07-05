@@ -60,7 +60,7 @@ export function NewFormClient() {
             <Button
               type="submit"
               disabled={loading || !name.trim()}
-              className="h-10 bg-blue-600 px-6 text-white hover:bg-blue-700"
+              className="h-10 px-6"
             >
               {loading ? "Creating..." : "Continue"}
             </Button>

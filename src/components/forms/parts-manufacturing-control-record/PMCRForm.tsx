@@ -99,7 +99,7 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
-        <CheckCircle2 className="size-16 text-blue-600 dark:text-blue-400" />
+        <CheckCircle2 className="size-16 text-primary" />
         <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
           Submission Successful
         </h2>
@@ -107,7 +107,7 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
           The Parts Manufacturing Control Record has been saved to the system.
         </p>
         <div className="no-print flex gap-3">
-          <Button onClick={resetForAnother} className="bg-blue-600 text-white hover:bg-blue-700">
+          <Button onClick={resetForAnother}>
             Submit Another
           </Button>
           <Button variant="outline" onClick={() => window.print()}>
@@ -137,7 +137,6 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
             type="submit"
             form="pmcr-form"
             disabled={isSubmitting}
-            className="bg-blue-600 text-white hover:bg-blue-700"
           >
             {isSubmitting ? "Submitting..." : "Submit"}
           </Button>

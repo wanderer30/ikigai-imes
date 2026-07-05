@@ -46,12 +46,7 @@ export function PageCard({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900",
-        className,
-      )}
-    >
+    <div className={cn("papyrus-paper rounded-lg p-6", className)}>
       {children}
     </div>
   );
@@ -66,12 +61,7 @@ export function DataPanel({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900",
-        className,
-      )}
-    >
+    <div className={cn("papyrus-paper rounded-lg p-4", className)}>
       {children}
     </div>
   );

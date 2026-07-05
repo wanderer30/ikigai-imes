@@ -125,7 +125,7 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
         </p>
         <ButtonLink
           href="/forms/new"
-          className="mt-6 bg-blue-600 text-white hover:bg-blue-700"
+              className="mt-6"
         >
           <Plus className="mr-2 size-4" />
           New Form
@@ -187,7 +187,7 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
 
           <ButtonLink
             href="/forms/new"
-            className="h-10 shrink-0 bg-blue-600 px-4 text-white hover:bg-blue-700 lg:ml-auto"
+            className="h-10 shrink-0 px-4 lg:ml-auto"
           >
             <Plus className="mr-2 size-4" />
             New Form
@@ -344,7 +344,6 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-blue-600 text-white hover:bg-blue-700"
               onClick={handleDelete}
               disabled={deleting}
             >

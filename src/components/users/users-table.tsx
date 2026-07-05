@@ -81,7 +81,7 @@ export function UsersTable({ users }: UsersTableProps) {
         <div className="flex justify-end">
           <Button
             onClick={handleCreate}
-            className="h-10 bg-blue-600 text-white hover:bg-blue-700"
+            className="h-10"
           >
             <UserPlus className="mr-2 size-4" />
             Add User

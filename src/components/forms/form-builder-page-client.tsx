@@ -120,7 +120,7 @@ export function FormBuilderPageClient({
               <ButtonLink
                 variant="outline"
                 href={getDedicatedFillPath(initialData.name, formId)!}
-                className="border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+                className="border-primary text-primary"
               >
                 <FileText className="mr-2 h-4 w-4" />
                 Fill Out
@@ -134,7 +134,6 @@ export function FormBuilderPageClient({
                 <Button
                   onClick={handlePublish}
                   disabled={publishing}
-                  className="bg-blue-600 text-white hover:bg-blue-700"
                 >
                   {publishing
                     ? "Publishing..."

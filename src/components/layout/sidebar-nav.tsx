@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { userRoleLabels } from "@/lib/constants";
-import { surfaces, statusBadge } from "@/lib/ui/theme";
 import { signOutAction } from "@/lib/actions/auth.actions";
 
 type NavItemConfig = {
@@ -85,33 +84,32 @@ export function SidebarNav({
   const navItems = allNavItems.filter((item) => item.roles.includes(userRole));
 
   return (
-    <div className={cn("flex h-full flex-col", className)}>
+    <div className={cn("flex h-full flex-col text-white", className)}>
       {/* Brand — h-14 matches topbar */}
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center border-b",
-          surfaces.panelBorder,
+          "flex h-14 shrink-0 items-center border-b border-white/10",
           collapsed ? "justify-center px-2" : "gap-3 px-4",
         )}
       >
         <div
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white"
-          title={collapsed ? "MES Digital Forms" : undefined}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md bg-white/15 text-white"
+          title={collapsed ? "Digital Paperwork" : undefined}
         >
           <Building2 className="size-4" />
         </div>
         {!collapsed ? (
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-              MES Digital Forms
+            <p className="font-heading truncate text-sm font-semibold tracking-tight">
+              Digital Paperwork
             </p>
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">Local System</p>
+            <p className="truncate text-xs text-white/60">MES · Local System</p>
           </div>
         ) : null}
       </div>
 
-      <nav className={cn("flex-1 overflow-y-auto py-3", collapsed ? "px-2" : "px-3")}>
-        <div className="space-y-0.5">
+      <nav className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2" : "px-3")}>
+        <div className="space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isNavItemActive(pathname, item);
@@ -123,11 +121,11 @@ export function SidebarNav({
                 onClick={onNavigate}
                 title={collapsed ? item.label : undefined}
                 className={cn(
-                  "flex items-center rounded-lg text-sm transition-colors duration-150",
-                  collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2",
+                  "flex items-center rounded-md text-sm transition-colors duration-150",
+                  collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5",
                   active
-                    ? "bg-blue-600 font-medium text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100",
+                    ? "bg-white/15 font-medium text-white"
+                    : "text-white/75 hover:bg-white/10 hover:text-white",
                 )}
               >
                 <Icon className="size-4 shrink-0" />
@@ -142,31 +140,23 @@ export function SidebarNav({
         </div>
       </nav>
 
-      <div className={cn("shrink-0 border-t p-3", surfaces.panelBorder)}>
+      <div className="shrink-0 border-t border-white/10 p-3">
         <div
           className={cn(
-            "flex items-center rounded-lg p-2",
-            surfaces.muted,
+            "flex items-center rounded-md bg-white/5 p-2",
             collapsed ? "flex-col gap-2" : "gap-2.5",
           )}
         >
           <div
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-semibold text-white"
             title={collapsed ? userName : undefined}
           >
             {getInitials(userName)}
           </div>
           {!collapsed ? (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                {userName}
-              </p>
-              <span
-                className={statusBadge(
-                  userRole === UserRole.ADMIN ? "soft" : "muted",
-                  "mt-0.5",
-                )}
-              >
+              <p className="truncate text-sm font-medium text-white/90">{userName}</p>
+              <span className="mt-0.5 inline-flex items-center rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-white/60">
                 {userRoleLabels[userRole]}
               </span>
             </div>
@@ -176,7 +166,7 @@ export function SidebarNav({
               type="submit"
               title="Log out"
               aria-label="Log out"
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors duration-150 hover:bg-slate-200 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-blue-400"
+              className="flex size-8 shrink-0 items-center justify-center rounded-md text-white/60 transition-colors duration-150 hover:bg-white/10 hover:text-white"
             >
               <LogOut className="size-4" />
             </button>
@@ -197,5 +187,5 @@ export function getPageTitle(pathname: string): string {
   if (pathname.match(/^\/forms\/[^/]+\/fill/)) return "Fill Form";
   if (pathname.match(/^\/forms\/(?!manage)[^/]+$/)) return "Form Builder";
   if (pathname.startsWith("/submissions/")) return "Edit Submission";
-  return "MES Digital Forms";
+  return "Digital Paperwork";
 }
