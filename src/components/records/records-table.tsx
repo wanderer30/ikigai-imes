@@ -9,9 +9,11 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 import { FieldType, SubmissionStatus } from "@prisma/client";
-import { ArrowUpDown, ClipboardList, Pencil } from "lucide-react";
+import { ArrowUpDown, ClipboardList, Pencil, Plus } from "lucide-react";
 import { submissionStatusLabels } from "@/lib/constants";
+import { statusBadge, surfaces } from "@/lib/ui/theme";
 import { cn } from "@/lib/utils";
+import { DataPanel, NestedTable } from "@/components/layout/app-header";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +47,7 @@ export type SubmissionRow = {
 
 type RecordsTableProps = {
   formId: string;
+  fillHref?: string;
   submissions: SubmissionRow[];
   total: number;
   page: number;
@@ -56,24 +59,8 @@ type RecordsTableProps = {
 };
 
 function SubmissionStatusBadge({ status }: { status: SubmissionStatus }) {
-  const styles: Record<SubmissionStatus, string> = {
-    [SubmissionStatus.DONE]:
-      "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400",
-    [SubmissionStatus.PENDING]:
-      "bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-400",
-    [SubmissionStatus.NEEDS_REVISION]:
-      "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400",
-    [SubmissionStatus.CANCELLED]:
-      "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400",
-  };
-
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        styles[status],
-      )}
-    >
+    <span className={statusBadge(status === SubmissionStatus.DONE ? "primary" : "muted")}>
       {submissionStatusLabels[status]}
     </span>
   );
@@ -81,6 +68,7 @@ function SubmissionStatusBadge({ status }: { status: SubmissionStatus }) {
 
 export function RecordsTable({
   formId,
+  fillHref,
   submissions,
   total,
   page,
@@ -116,7 +104,7 @@ export function RecordsTable({
       accessorKey: "id",
       header: "ID",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-gray-600 dark:text-gray-400">
+        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
           {row.original.id.slice(0, 8)}...
         </span>
       ),
@@ -156,9 +144,9 @@ export function RecordsTable({
           variant="ghost"
           size="sm"
           href={`/submissions/${row.original.id}/edit?formId=${formId}`}
+          className="h-8 px-2 text-slate-600 hover:text-slate-900 dark:text-slate-400"
         >
-          <Pencil className="mr-1 h-3 w-3" />
-          Edit
+          <Pencil className="size-3.5" />
         </ButtonLink>
       ),
     },
@@ -203,59 +191,80 @@ export function RecordsTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form onSubmit={handleSearch} className="flex gap-2">
-          <Input
-            placeholder="Search records..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-full sm:w-64"
-          />
-          <Button type="submit" variant="outline" className="transition-colors duration-200">
-            Search
-          </Button>
-        </form>
-        <div className="flex items-center gap-2">
-          <Select
-            value={status ?? "all"}
-            onValueChange={(val) =>
-              updateParams({
-                status: !val || val === "all" ? undefined : val,
-                page: "1",
-              })
-            }
-          >
-            <SelectTrigger className="w-44">
-              <SelectValue placeholder="Filter status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              {Object.entries(submissionStatusLabels).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button variant="outline" size="sm" onClick={() => toggleSort("createdAt")}>
-            <ArrowUpDown className="mr-1 h-3 w-3" />
-            Sort by date
-          </Button>
-        </div>
-      </div>
+      <DataPanel>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <form onSubmit={handleSearch} className="flex min-w-0 flex-1 gap-2">
+            <Input
+              placeholder="Search records..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="h-10 w-full"
+            />
+            <Button type="submit" variant="outline" className="h-10 shrink-0">
+              Search
+            </Button>
+          </form>
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-        <Table>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={status ?? "all"}
+              onValueChange={(val) =>
+                updateParams({
+                  status: !val || val === "all" ? undefined : val,
+                  page: "1",
+                })
+              }
+            >
+              <SelectTrigger className="h-10 w-40">
+                <SelectValue placeholder="Filter status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {Object.entries(submissionStatusLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              className="h-10"
+              onClick={() => toggleSort("createdAt")}
+            >
+              <ArrowUpDown className="mr-2 size-4" />
+              Sort by date
+            </Button>
+          </div>
+
+          {fillHref ? (
+            <ButtonLink
+              href={fillHref}
+              className="h-10 shrink-0 bg-blue-600 px-4 text-white hover:bg-blue-700 lg:ml-auto"
+            >
+              <Plus className="mr-2 size-4" />
+              New Entry
+            </ButtonLink>
+          ) : null}
+        </div>
+
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          {total} record{total === 1 ? "" : "s"}
+          {search ? ` · "${search}"` : ""}
+        </p>
+
+        <NestedTable>
+          <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow
                 key={headerGroup.id}
-                className="border-gray-200 bg-gray-50 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900/50 dark:hover:bg-gray-900/50"
+                className="border-b border-slate-200 bg-white hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-900"
               >
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className="sticky top-0 z-10 bg-gray-50 text-gray-700 dark:bg-gray-900/50 dark:text-gray-300"
+                    className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400"
                   >
                     {header.isPlaceholder
                       ? null
@@ -268,9 +277,9 @@ export function RecordsTable({
           <TableBody>
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={columns.length} className="h-32 text-center">
-                  <div className="flex flex-col items-center gap-2 text-gray-500 dark:text-gray-400">
-                    <ClipboardList className="h-8 w-8 opacity-50" />
+                <TableCell colSpan={columns.length} className="h-24 text-center">
+                  <div className="flex flex-col items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                    <ClipboardList className="size-8 opacity-50" />
                     <p>No records found.</p>
                   </div>
                 </TableCell>
@@ -279,10 +288,10 @@ export function RecordsTable({
               table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
-                  className="transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                  className="border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800/50"
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} className="px-3 py-2.5 text-slate-600 dark:text-slate-400">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}
@@ -291,10 +300,11 @@ export function RecordsTable({
             )}
           </TableBody>
         </Table>
-      </div>
+        </NestedTable>
+      </DataPanel>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-gray-500 dark:text-gray-400">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
         </p>
         <div className="flex items-center gap-2">
@@ -306,7 +316,7 @@ export function RecordsTable({
           >
             Previous
           </Button>
-          <span className="text-sm text-gray-500 dark:text-gray-400">
+          <span className="text-sm text-slate-500 dark:text-slate-400">
             Page {page} of {totalPages}
           </span>
           <Button

@@ -1,13 +1,15 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { SubmissionStatus, UserRole } from "@prisma/client";
-import { Plus } from "lucide-react";
 import { getFormById } from "@/lib/services/form.service";
 import { listSubmissions } from "@/lib/services/submission.service";
 import { requireAuth } from "@/lib/session";
+import {
+  MOLDING_TALLY_SHEET_NAME,
+  getMoldingFillPath,
+} from "@/lib/constants/molding-tally-sheet";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { RecordsTable } from "@/components/records/records-table";
-import { ButtonLink } from "@/components/ui/button-link";
 
 type PageProps = {
   params: Promise<{ formId: string }>;
@@ -23,9 +25,11 @@ type PageProps = {
 
 async function RecordsContent({
   formId,
+  fillHref,
   query,
 }: {
   formId: string;
+  fillHref?: string;
   query: PageProps["searchParams"] extends Promise<infer T> ? T : never;
 }) {
   const result = await listSubmissions(formId, {
@@ -40,6 +44,7 @@ async function RecordsContent({
   return (
     <RecordsTable
       formId={formId}
+      fillHref={fillHref}
       submissions={result.items}
       total={result.total}
       page={result.page}
@@ -64,27 +69,18 @@ export default async function FormRecordsPage({ params, searchParams }: PageProp
   const form = await getFormById(formId);
   if (!form) notFound();
 
-  const isPublished = form.status === "PUBLISHED";
+  const fillHref =
+    form.status === "PUBLISHED"
+      ? form.name === MOLDING_TALLY_SHEET_NAME
+        ? getMoldingFillPath(formId)
+        : `/forms/${formId}/fill`
+      : undefined;
 
   return (
     <PageContent>
-      <AppHeader
-        title={`${form.name} — Records`}
-        description="Search, filter, and manage form submissions"
-        actions={
-          isPublished ? (
-            <ButtonLink
-              href={`/forms/${formId}/fill`}
-              className="bg-blue-600 text-white hover:bg-blue-700"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              New Entry
-            </ButtonLink>
-          ) : undefined
-        }
-      />
-      <Suspense fallback={<div className="text-gray-500 dark:text-gray-400">Loading records...</div>}>
-        <RecordsContent formId={formId} query={query} />
+      <AppHeader description="Search, filter, and manage form submissions" />
+      <Suspense fallback={<div className="text-slate-500 dark:text-slate-400">Loading records...</div>}>
+        <RecordsContent formId={formId} fillHref={fillHref} query={query} />
       </Suspense>
     </PageContent>
   );

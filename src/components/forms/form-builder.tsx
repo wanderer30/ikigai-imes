@@ -19,12 +19,12 @@ import {
 import { Separator } from "@/components/ui/separator";
 
 const fieldTypeBadgeClass: Record<FieldType, string> = {
-  [FieldType.TEXT]: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400",
-  [FieldType.NUMBER]: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-400",
-  [FieldType.DATE]: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400",
-  [FieldType.DROPDOWN]: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400",
-  [FieldType.CHECKBOX]: "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-400",
-  [FieldType.TEXTAREA]: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+  [FieldType.TEXT]: "bg-blue-600 text-white",
+  [FieldType.NUMBER]: "bg-blue-500 text-white",
+  [FieldType.DATE]: "bg-blue-400 text-white",
+  [FieldType.DROPDOWN]: "bg-blue-700 text-white",
+  [FieldType.CHECKBOX]: "bg-slate-600 text-white dark:bg-slate-500",
+  [FieldType.TEXTAREA]: "bg-slate-500 text-white dark:bg-slate-600",
 };
 
 function FieldTypeBadge({ type }: { type: FieldType }) {
@@ -271,7 +271,7 @@ export function FormBuilder({ readOnly = false, formStatus }: FormBuilderProps) 
                         size="icon"
                         onClick={() => removeField(field.clientId)}
                       >
-                        <Trash2 className="h-4 w-4 text-red-500" />
+                        <Trash2 className="h-4 w-4 text-slate-400 hover:text-blue-600" />
                       </Button>
                     </div>
                   ) : null}

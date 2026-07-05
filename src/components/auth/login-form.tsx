@@ -53,15 +53,15 @@ export function LoginForm() {
   }
 
   return (
-    <div className="relative z-10 w-full max-w-sm rounded-2xl border border-white/10 bg-white p-8 shadow-2xl shadow-black/40 ring-1 ring-blue-400/20">
+    <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
       <div className="mb-6 flex flex-col items-center text-center">
-        <div className="mb-4 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 p-3 text-white shadow-lg shadow-blue-600/30">
+        <div className="mb-4 rounded-lg bg-blue-600 p-3 text-white">
           <Building2 className="size-6" />
         </div>
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
           MES Digital Forms
         </h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Sign in to your local account
         </p>
       </div>
@@ -118,10 +118,10 @@ export function LoginForm() {
               </FormItem>
             )}
           />
-          {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+          {error ? <p className="text-sm text-blue-700 dark:text-blue-400">{error}</p> : null}
           <Button
             type="submit"
-            className="w-full bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/30 transition-colors duration-200 hover:from-blue-700 hover:to-blue-800"
+            className="w-full bg-blue-600 text-white hover:bg-blue-700"
             disabled={loading}
           >
             {loading ? "Signing in..." : "Sign In"}

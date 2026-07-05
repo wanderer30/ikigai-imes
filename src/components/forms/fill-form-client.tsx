@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
 import { DynamicFormRenderer } from "@/components/forms/dynamic-form-renderer";
-import { AppHeader, PageContent } from "@/components/layout/app-header";
+import { AppHeader, PageCard, PageContent } from "@/components/layout/app-header";
 
 type FillFormClientProps = {
   formId: string;
@@ -27,7 +27,6 @@ type FillFormClientProps = {
 
 export function FillFormClient({
   formId,
-  formName,
   formVersionId,
   fields,
 }: FillFormClientProps) {
@@ -52,15 +51,14 @@ export function FillFormClient({
 
   return (
     <PageContent>
-      <AppHeader title={formName} description="Fill out and submit this form" />
-      <div className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-        <h2 className="mb-4 text-lg font-medium text-gray-900 dark:text-gray-100">Form Entry</h2>
+      <AppHeader description="Fill out and submit this form" />
+      <PageCard className="max-w-2xl">
         <DynamicFormRenderer
           fields={fields}
           onSubmit={handleSubmit}
           submitLabel="Submit"
         />
-      </div>
+      </PageCard>
     </PageContent>
   );
 }

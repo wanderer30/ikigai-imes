@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createFormAction } from "@/lib/actions/form.actions";
-import { AppHeader, PageContent } from "@/components/layout/app-header";
+import { AppHeader, PageContent, PageCard } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,9 +38,8 @@ export function NewFormClient() {
 
   return (
     <PageContent>
-      <AppHeader title="New Form" description="Create a new form template" />
-      <div className="max-w-lg rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-        <h2 className="mb-4 text-lg font-medium text-gray-900 dark:text-gray-100">Form Details</h2>
+      <AppHeader description="Create a new form template" />
+      <PageCard className="max-w-lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="name">Form Name</Label>
@@ -49,7 +48,6 @@ export function NewFormClient() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="transition-colors duration-200"
             />
           </div>
           <div className="space-y-2">
@@ -58,10 +56,9 @@ export function NewFormClient() {
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="transition-colors duration-200"
             />
           </div>
-          {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+          {error ? <p className="text-sm text-slate-600 dark:text-slate-400">{error}</p> : null}
           <div className="flex gap-2">
             <Button
               type="submit"
@@ -70,16 +67,12 @@ export function NewFormClient() {
             >
               {loading ? "Creating..." : "Create & Open Builder"}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.push("/forms")}
-            >
+            <Button type="button" variant="outline" onClick={() => router.push("/forms/manage")}>
               Cancel
             </Button>
           </div>
         </form>
-      </div>
+      </PageCard>
     </PageContent>
   );
 }

@@ -15,10 +15,7 @@ export default async function UsersPage() {
 
   return (
     <PageContent>
-      <AppHeader
-        title="User Management"
-        description="Create and manage system users"
-      />
+      <AppHeader description="Create and manage system users" />
       <UsersTable users={users} />
     </PageContent>
   );

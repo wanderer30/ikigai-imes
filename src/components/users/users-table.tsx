@@ -5,7 +5,9 @@ import { UserRole, UserStatus } from "@prisma/client";
 import { MoreHorizontal, Pencil, UserCheck, UserPlus, UserX, Users } from "lucide-react";
 import { toggleUserStatusAction } from "@/lib/actions/user.actions";
 import { userRoleLabels, userStatusLabels } from "@/lib/constants";
+import { statusBadge, surfaces } from "@/lib/ui/theme";
 import { cn } from "@/lib/utils";
+import { DataPanel, NestedTable } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -38,14 +40,7 @@ type UsersTableProps = {
 
 function RoleBadge({ role }: { role: UserRole }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        role === UserRole.ADMIN
-          ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
-          : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-      )}
-    >
+    <span className={statusBadge(role === UserRole.ADMIN ? "primary" : "muted")}>
       {userRoleLabels[role]}
     </span>
   );
@@ -53,14 +48,7 @@ function RoleBadge({ role }: { role: UserRole }) {
 
 function UserStatusBadge({ status }: { status: UserStatus }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        status === UserStatus.ACTIVE
-          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
-          : "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400",
-      )}
-    >
+    <span className={statusBadge(status === UserStatus.ACTIVE ? "primary" : "muted")}>
       {userStatusLabels[status]}
     </span>
   );
@@ -89,33 +77,44 @@ export function UsersTable({ users }: UsersTableProps) {
 
   return (
     <>
-      <div className="mb-4 flex justify-end">
-        <Button
-          onClick={handleCreate}
-          className="bg-blue-600 text-white transition-colors duration-200 hover:bg-blue-700"
-        >
-          <UserPlus className="mr-2 h-4 w-4" />
-          Add User
-        </Button>
-      </div>
+      <DataPanel>
+        <div className="flex justify-end">
+          <Button
+            onClick={handleCreate}
+            className="h-10 bg-blue-600 text-white hover:bg-blue-700"
+          >
+            <UserPlus className="mr-2 size-4" />
+            Add User
+          </Button>
+        </div>
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-        <Table>
+        <NestedTable>
+          <Table>
           <TableHeader>
-            <TableRow className="border-gray-200 bg-gray-50 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900/50">
-              <TableHead className="text-gray-700 dark:text-gray-300">Full Name</TableHead>
-              <TableHead className="text-gray-700 dark:text-gray-300">Username</TableHead>
-              <TableHead className="text-gray-700 dark:text-gray-300">Role</TableHead>
-              <TableHead className="text-gray-700 dark:text-gray-300">Status</TableHead>
-              <TableHead className="w-[80px] text-gray-700 dark:text-gray-300">Actions</TableHead>
+            <TableRow className="border-b border-slate-200 bg-white hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-900">
+              <TableHead className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400">
+                Full Name
+              </TableHead>
+              <TableHead className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400">
+                Username
+              </TableHead>
+              <TableHead className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400">
+                Role
+              </TableHead>
+              <TableHead className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400">
+                Status
+              </TableHead>
+              <TableHead className="h-9 w-[80px] px-3 text-right text-xs font-normal text-slate-500 dark:text-slate-400">
+                Actions
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {users.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center">
-                  <div className="flex flex-col items-center gap-2 text-gray-500 dark:text-gray-400">
-                    <Users className="h-8 w-8 opacity-50" />
+                <TableCell colSpan={5} className="h-24 text-center">
+                  <div className="flex flex-col items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                    <Users className="size-8 opacity-50" />
                     <p>No users found.</p>
                   </div>
                 </TableCell>
@@ -124,39 +123,41 @@ export function UsersTable({ users }: UsersTableProps) {
               users.map((user) => (
                 <TableRow
                   key={user.id}
-                  className="transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                  className="border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800/50"
                 >
-                  <TableCell className="font-medium text-gray-900 dark:text-gray-100">
+                  <TableCell className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                     {user.fullName}
                   </TableCell>
-                  <TableCell className="text-gray-600 dark:text-gray-400">{user.username}</TableCell>
-                  <TableCell>
+                  <TableCell className="px-3 py-2.5 text-slate-600 dark:text-slate-400">
+                    {user.username}
+                  </TableCell>
+                  <TableCell className="px-3 py-2.5">
                     <RoleBadge role={user.role} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="px-3 py-2.5">
                     <UserStatusBadge status={user.status} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="px-3 py-2.5 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger
-                        render={<Button variant="ghost" size="icon" />}
+                        render={<Button variant="ghost" size="icon" className="size-8" />}
                       >
-                        <MoreHorizontal className="h-4 w-4" />
+                        <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => handleEdit(user)}>
-                          <Pencil className="mr-2 h-4 w-4" />
+                          <Pencil className="mr-2 size-4" />
                           Edit
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleToggleStatus(user)}>
                           {user.status === UserStatus.ACTIVE ? (
                             <>
-                              <UserX className="mr-2 h-4 w-4" />
+                              <UserX className="mr-2 size-4" />
                               Deactivate
                             </>
                           ) : (
                             <>
-                              <UserCheck className="mr-2 h-4 w-4" />
+                              <UserCheck className="mr-2 size-4" />
                               Activate
                             </>
                           )}
@@ -169,7 +170,8 @@ export function UsersTable({ users }: UsersTableProps) {
             )}
           </TableBody>
         </Table>
-      </div>
+        </NestedTable>
+      </DataPanel>
 
       <UserFormDialog
         open={dialogOpen}

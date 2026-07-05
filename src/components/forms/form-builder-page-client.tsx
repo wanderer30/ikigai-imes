@@ -19,6 +19,7 @@ import {
   MOLDING_TALLY_SHEET_NAME,
 } from "@/lib/constants/molding-tally-sheet";
 import { cn } from "@/lib/utils";
+import { statusBadge, surfaces } from "@/lib/ui/theme";
 import { FileText } from "lucide-react";
 
 type FormBuilderPageClientProps = {
@@ -50,16 +51,7 @@ type FormBuilderPageClientProps = {
 function FormStatusBadge({ status }: { status: FormStatus }) {
   const isPublished = status === FormStatus.PUBLISHED;
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        isPublished
-          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
-          : "bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-400",
-      )}
-    >
-      {status}
-    </span>
+    <span className={statusBadge(isPublished ? "primary" : "muted")}>{status}</span>
   );
 }
 
@@ -148,7 +140,7 @@ export function FormBuilderPageClient({
 
   return (
     <>
-      <div className="no-print sticky top-0 z-10 border-b border-gray-200 bg-white px-6 py-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <div className={cn("no-print sticky top-0 z-10 border-b px-6 py-4", surfaces.panel, surfaces.panelBorder)}>
         <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <Input

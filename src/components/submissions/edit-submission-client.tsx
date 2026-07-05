@@ -8,7 +8,7 @@ import { updateSubmissionAction } from "@/lib/actions/submission.actions";
 import { submissionStatusLabels } from "@/lib/constants";
 import { submissionValuesToFormValues } from "@/lib/services/dynamic-form.schema";
 import { DynamicFormRenderer } from "@/components/forms/dynamic-form-renderer";
-import { AppHeader, PageContent } from "@/components/layout/app-header";
+import { AppHeader, PageCard, PageContent } from "@/components/layout/app-header";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -42,7 +42,6 @@ type EditSubmissionClientProps = {
 export function EditSubmissionClient({
   submissionId,
   formId,
-  formName,
   initialStatus,
   fields,
   values,
@@ -69,11 +68,8 @@ export function EditSubmissionClient({
 
   return (
     <PageContent>
-      <AppHeader title={`Edit — ${formName}`} description="Update submission values and status" />
-      <div className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-        <h2 className="mb-4 text-lg font-medium text-gray-900 dark:text-gray-100">
-          Submission Details
-        </h2>
+      <AppHeader description="Update submission values and status" />
+      <PageCard className="max-w-2xl">
         <div className="space-y-6">
           <div className="space-y-2">
             <Label>Status</Label>
@@ -100,7 +96,7 @@ export function EditSubmissionClient({
             submitLabel="Save Changes"
           />
         </div>
-      </div>
+      </PageCard>
     </PageContent>
   );
 }
