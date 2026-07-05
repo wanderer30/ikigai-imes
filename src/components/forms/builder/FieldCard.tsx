@@ -1,7 +1,8 @@
 "use client";
 
 import { FieldType } from "@prisma/client";
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Plus, Settings2, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { fieldTypeLabels } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import {
@@ -19,28 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-const fieldTypeBadgeClass: Record<FieldType, string> = {
-  [FieldType.TEXT]: "bg-slate-600 text-white",
-  [FieldType.NUMBER]: "bg-slate-500 text-white",
-  [FieldType.DATE]: "bg-slate-500 text-white",
-  [FieldType.DROPDOWN]: "bg-slate-700 text-white",
-  [FieldType.CHECKBOX]: "bg-slate-600 text-white",
-  [FieldType.TEXTAREA]: "bg-slate-500 text-white",
-};
-
-function FieldTypeBadge({ type }: { type: FieldType }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
-        fieldTypeBadgeClass[type],
-      )}
-    >
-      {fieldTypeLabels[type]}
-    </span>
-  );
-}
 
 function FieldOptionsEditor({
   field,
@@ -61,14 +40,15 @@ function FieldOptionsEditor({
     field.options.length > 0 ? field.options : [{ value: "", label: "", order: 0 }];
 
   return (
-    <div className="space-y-2">
-      <Label>Options</Label>
+    <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <Label className="text-xs text-slate-500">Dropdown options</Label>
       {options.map((opt, idx) => (
         <div key={idx} className="flex gap-2">
           <Input
             placeholder="Value"
             value={opt.value}
             disabled={disabled}
+            className="h-9"
             onChange={(e) => {
               const next = [...options];
               next[idx] = { ...next[idx], value: e.target.value };
@@ -79,6 +59,7 @@ function FieldOptionsEditor({
             placeholder="Label"
             value={opt.label}
             disabled={disabled}
+            className="h-9"
             onChange={(e) => {
               const next = [...options];
               next[idx] = { ...next[idx], label: e.target.value };
@@ -99,7 +80,7 @@ function FieldOptionsEditor({
           }
         >
           <Plus className="mr-1 size-3" />
-          Add Option
+          Add option
         </Button>
       ) : null}
     </div>
@@ -124,76 +105,57 @@ function ValidationEditor({
   };
 
   return (
-    <div className="space-y-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
-      <Label className="text-xs text-slate-500">Validation</Label>
+    <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <Label className="text-xs text-slate-500">Validation (optional)</Label>
       {field.fieldType === FieldType.NUMBER ? (
         <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label className="text-xs">Min</Label>
-            <Input
-              type="number"
-              disabled={disabled}
-              value={validation.minValue ?? ""}
-              onChange={(e) =>
-                updateField(sectionId, field.clientId, {
-                  validation: {
-                    ...validation,
-                    minValue: e.target.value ? Number(e.target.value) : null,
-                  },
-                })
-              }
-            />
-          </div>
-          <div>
-            <Label className="text-xs">Max</Label>
-            <Input
-              type="number"
-              disabled={disabled}
-              value={validation.maxValue ?? ""}
-              onChange={(e) =>
-                updateField(sectionId, field.clientId, {
-                  validation: {
-                    ...validation,
-                    maxValue: e.target.value ? Number(e.target.value) : null,
-                  },
-                })
-              }
-            />
-          </div>
-        </div>
-      ) : (
-        <div>
-          <Label className="text-xs">Regex Pattern</Label>
           <Input
-            placeholder="e.g. ^[A-Z0-9]+$"
+            type="number"
+            placeholder="Min"
             disabled={disabled}
-            value={validation.regexPattern ?? ""}
+            className="h-9"
+            value={validation.minValue ?? ""}
             onChange={(e) =>
               updateField(sectionId, field.clientId, {
                 validation: {
                   ...validation,
-                  regexPattern: e.target.value || null,
+                  minValue: e.target.value ? Number(e.target.value) : null,
+                },
+              })
+            }
+          />
+          <Input
+            type="number"
+            placeholder="Max"
+            disabled={disabled}
+            className="h-9"
+            value={validation.maxValue ?? ""}
+            onChange={(e) =>
+              updateField(sectionId, field.clientId, {
+                validation: {
+                  ...validation,
+                  maxValue: e.target.value ? Number(e.target.value) : null,
                 },
               })
             }
           />
         </div>
-      )}
-      <div>
-        <Label className="text-xs">Error Message</Label>
+      ) : (
         <Input
+          placeholder="Regex pattern (optional)"
           disabled={disabled}
-          value={validation.errorMessage ?? ""}
+          className="h-9"
+          value={validation.regexPattern ?? ""}
           onChange={(e) =>
             updateField(sectionId, field.clientId, {
               validation: {
                 ...validation,
-                errorMessage: e.target.value || null,
+                regexPattern: e.target.value || null,
               },
             })
           }
         />
-      </div>
+      )}
     </div>
   );
 }
@@ -205,6 +167,7 @@ type FieldCardProps = {
   index: number;
   total: number;
   disabled: boolean;
+  compact?: boolean;
 };
 
 export function FieldCard({
@@ -214,6 +177,7 @@ export function FieldCard({
   index,
   total,
   disabled,
+  compact = false,
 }: FieldCardProps) {
   const updateField = useFormBuilderStore((s) => s.updateField);
   const removeField = useFormBuilderStore((s) => s.removeField);
@@ -222,24 +186,82 @@ export function FieldCard({
   const sections = useFormBuilderStore((s) => s.sections);
   const moveFieldToSection = useFormBuilderStore((s) => s.moveFieldToSection);
 
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const otherSections = sections.filter((s) => s.clientId !== sectionId);
+  const needsAdvanced =
+    field.fieldType === FieldType.DROPDOWN ||
+    field.fieldType === FieldType.CHECKBOX ||
+    field.validation?.minValue != null ||
+    field.validation?.maxValue != null ||
+    field.validation?.regexPattern ||
+    (sectionColumns >= 2 && field.columnSpan > 1);
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-            {field.label || `Field ${index + 1}`}
-          </span>
-          <FieldTypeBadge type={field.fieldType} />
+    <div
+      className={cn(
+        "rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900",
+        compact ? "p-3" : "p-4",
+      )}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1 space-y-3">
+          <Input
+            value={field.label}
+            disabled={disabled}
+            placeholder={`Field ${index + 1} label`}
+            className="h-10 font-medium"
+            onChange={(e) => updateField(sectionId, field.clientId, { label: e.target.value })}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={field.fieldType}
+              disabled={disabled}
+              onValueChange={(value) => {
+                if (!value) return;
+                updateField(sectionId, field.clientId, {
+                  fieldType: value as FieldType,
+                  options:
+                    value === FieldType.DROPDOWN || value === FieldType.CHECKBOX
+                      ? field.options.length
+                        ? field.options
+                        : [{ value: "yes", label: "Yes", order: 0 }]
+                      : [],
+                });
+              }}
+            >
+              <SelectTrigger className="h-9 w-[140px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(fieldTypeLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+              <Switch
+                checked={field.isRequired}
+                disabled={disabled}
+                onCheckedChange={(checked) =>
+                  updateField(sectionId, field.clientId, { isRequired: checked })
+                }
+              />
+              Required
+            </label>
+          </div>
         </div>
+
         {!disabled ? (
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-0.5 self-start">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-8"
               disabled={index === 0}
               onClick={() => moveFieldUp(sectionId, field.clientId)}
             >
@@ -249,7 +271,7 @@ export function FieldCard({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-8"
               disabled={index === total - 1}
               onClick={() => moveFieldDown(sectionId, field.clientId)}
             >
@@ -259,7 +281,7 @@ export function FieldCard({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-7"
+              className="size-8"
               onClick={() => removeField(sectionId, field.clientId)}
             >
               <Trash2 className="size-4 text-slate-400" />
@@ -268,106 +290,74 @@ export function FieldCard({
         ) : null}
       </div>
 
-      <div className="space-y-3">
-        <div className="space-y-2">
-          <Label>Label</Label>
-          <Input
-            value={field.label}
-            disabled={disabled}
-            onChange={(e) => updateField(sectionId, field.clientId, { label: e.target.value })}
-          />
+      {!disabled && (needsAdvanced || showAdvanced) ? (
+        <button
+          type="button"
+          className="mt-3 flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          {showAdvanced ? (
+            <ChevronDown className="size-3.5" />
+          ) : (
+            <ChevronRight className="size-3.5" />
+          )}
+          {showAdvanced ? "Hide options" : "More options"}
+        </button>
+      ) : null}
+
+      {showAdvanced ? (
+        <div className="mt-3 space-y-3">
+          {sectionColumns >= 2 ? (
+            <div className="space-y-1">
+              <Label className="text-xs text-slate-500">Width in row</Label>
+              <Select
+                value={String(field.columnSpan)}
+                disabled={disabled}
+                onValueChange={(val) => {
+                  if (!val) return;
+                  updateField(sectionId, field.clientId, { columnSpan: Number(val) });
+                }}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">1 column</SelectItem>
+                  {sectionColumns >= 2 ? <SelectItem value="2">2 columns</SelectItem> : null}
+                  {sectionColumns >= 3 ? <SelectItem value="3">3 columns</SelectItem> : null}
+                  <SelectItem value={String(sectionColumns)}>Full width</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
+          {otherSections.length > 0 ? (
+            <div className="space-y-1">
+              <Label className="text-xs text-slate-500">Move to section</Label>
+              <Select
+                value=""
+                onValueChange={(val) => {
+                  if (val) moveFieldToSection(field.clientId, sectionId, val);
+                }}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Choose section..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {otherSections.map((s) => (
+                    <SelectItem key={s.clientId} value={s.clientId}>
+                      {s.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
+          <FieldOptionsEditor field={field} sectionId={sectionId} disabled={disabled} />
+          <ValidationEditor field={field} sectionId={sectionId} disabled={disabled} />
         </div>
-
-        <div className="space-y-2">
-          <Label>Type</Label>
-          <Select
-            value={field.fieldType}
-            disabled={disabled}
-            onValueChange={(value) => {
-              if (!value) return;
-              updateField(sectionId, field.clientId, {
-                fieldType: value as FieldType,
-                options:
-                  value === FieldType.DROPDOWN || value === FieldType.CHECKBOX
-                    ? field.options
-                    : [],
-              });
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(fieldTypeLabels).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {sectionColumns >= 2 ? (
-          <div className="space-y-2">
-            <Label>Column span</Label>
-            <Select
-              value={String(field.columnSpan)}
-              disabled={disabled}
-              onValueChange={(val) => {
-                if (!val) return;
-                updateField(sectionId, field.clientId, { columnSpan: Number(val) });
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">Span 1 col</SelectItem>
-                {sectionColumns >= 2 ? <SelectItem value="2">Span 2 cols</SelectItem> : null}
-                {sectionColumns >= 3 ? <SelectItem value="3">Span 3 cols</SelectItem> : null}
-                <SelectItem value={String(sectionColumns)}>Span full width</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={field.isRequired}
-            disabled={disabled}
-            onCheckedChange={(checked) =>
-              updateField(sectionId, field.clientId, { isRequired: checked })
-            }
-          />
-          <Label>Required field</Label>
-        </div>
-
-        {otherSections.length > 0 && !disabled ? (
-          <div className="space-y-2">
-            <Label>Move to section</Label>
-            <Select
-              value=""
-              onValueChange={(val) => {
-                if (val) moveFieldToSection(field.clientId, sectionId, val);
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select section..." />
-              </SelectTrigger>
-              <SelectContent>
-                {otherSections.map((s) => (
-                  <SelectItem key={s.clientId} value={s.clientId}>
-                    {s.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        <FieldOptionsEditor field={field} sectionId={sectionId} disabled={disabled} />
-        <ValidationEditor field={field} sectionId={sectionId} disabled={disabled} />
-      </div>
+      ) : null}
     </div>
   );
 }

@@ -69,7 +69,7 @@ function createDefaultSection(order: number): BuilderSection {
   sectionCounter += 1;
   return {
     clientId: `section-${sectionCounter}`,
-    title: order === 0 ? "General" : `Section ${order + 1}`,
+    title: order === 0 ? "Fields" : `Section ${order + 1}`,
     order,
     columns: 1,
     fields: [createEmptyField(0)],

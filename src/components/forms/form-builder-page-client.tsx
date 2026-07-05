@@ -152,8 +152,8 @@ export function FormBuilderPageClient({
         </div>
       </div>
       <PageContent>
-        <p className="mb-6 text-sm text-gray-500 dark:text-gray-400">
-          Organize fields into sections and set column layouts for each section.
+        <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">
+          Add fields below. Use quick-add buttons or &quot;Add field&quot; at the bottom of the list.
         </p>
         <FormBuilderClient
           readOnly={!canEditDraft}

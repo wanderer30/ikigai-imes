@@ -7,23 +7,23 @@ import { AppHeader, PageContent, PageCard } from "@/components/layout/app-header
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 
 export function NewFormClient() {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!name.trim()) return;
+
     setLoading(true);
     setError(null);
 
     const result = await createFormAction({
-      name,
-      description: description || null,
+      name: name.trim(),
+      description: null,
     });
 
     setLoading(false);
@@ -38,36 +38,38 @@ export function NewFormClient() {
 
   return (
     <PageContent>
-      <AppHeader description="Create a new form template" />
-      <PageCard className="max-w-lg">
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <AppHeader description="Give your form a name, then add fields in the builder." />
+      <PageCard className="max-w-md">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="name">Form Name</Label>
+            <Label htmlFor="name">Form name</Label>
             <Input
               id="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Daily Production Report"
+              className="h-11 text-base"
+              autoFocus
               required
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-          {error ? <p className="text-sm text-slate-600 dark:text-slate-400">{error}</p> : null}
+
+          {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+
           <div className="flex gap-2">
             <Button
               type="submit"
-              disabled={loading}
-              className="bg-blue-600 text-white hover:bg-blue-700"
+              disabled={loading || !name.trim()}
+              className="h-10 bg-blue-600 px-6 text-white hover:bg-blue-700"
             >
-              {loading ? "Creating..." : "Create & Open Builder"}
+              {loading ? "Creating..." : "Continue"}
             </Button>
-            <Button type="button" variant="outline" onClick={() => router.push("/forms/manage")}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10"
+              onClick={() => router.push("/forms/manage")}
+            >
               Cancel
             </Button>
           </div>
