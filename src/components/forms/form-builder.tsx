@@ -1,9 +1,10 @@
 "use client";
 
 import { FieldType, FormStatus } from "@prisma/client";
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import { useFormBuilderStore, type BuilderField } from "@/lib/stores/form-builder.store";
 import { fieldTypeLabels } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,13 +16,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+
+const fieldTypeBadgeClass: Record<FieldType, string> = {
+  [FieldType.TEXT]: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400",
+  [FieldType.NUMBER]: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-400",
+  [FieldType.DATE]: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400",
+  [FieldType.DROPDOWN]: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400",
+  [FieldType.CHECKBOX]: "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-400",
+  [FieldType.TEXTAREA]: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+};
+
+function FieldTypeBadge({ type }: { type: FieldType }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+        fieldTypeBadgeClass[type],
+      )}
+    >
+      {fieldTypeLabels[type]}
+    </span>
+  );
+}
 
 function FieldOptionsEditor({ field }: { field: BuilderField }) {
   const updateField = useFormBuilderStore((s) => s.updateField);
@@ -87,8 +104,8 @@ function ValidationEditor({ field }: { field: BuilderField }) {
   };
 
   return (
-    <div className="space-y-2 rounded-md border p-3">
-      <Label className="text-xs uppercase text-muted-foreground">Validation</Label>
+    <div className="space-y-2 rounded-md border border-gray-200 p-3 dark:border-gray-700">
+      <Label className="text-xs uppercase text-gray-500 dark:text-gray-400">Validation</Label>
       {field.fieldType === FieldType.NUMBER ? (
         <div className="grid grid-cols-2 gap-2">
           <div>
@@ -188,6 +205,7 @@ export function FormBuilder({ readOnly = false, formStatus }: FormBuilderProps) 
             onChange={(e) => setName(e.target.value)}
             disabled={disabled}
             placeholder="e.g. Molding Tally Sheet"
+            className="transition-colors duration-200"
           />
         </div>
         <div className="space-y-2">
@@ -198,117 +216,167 @@ export function FormBuilder({ readOnly = false, formStatus }: FormBuilderProps) 
             onChange={(e) => setDescription(e.target.value)}
             disabled={disabled}
             placeholder="Optional description"
+            className="transition-colors duration-200"
           />
         </div>
       </div>
 
       <Separator />
 
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-medium">Fields</h3>
-          {!disabled ? (
-            <Button type="button" variant="outline" size="sm" onClick={addField}>
-              <Plus className="mr-1 h-4 w-4" />
-              Add Field
-            </Button>
-          ) : null}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Fields</h3>
+
+          {fields.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+              No fields yet. Use the panel on the right to add your first field.
+            </div>
+          ) : (
+            fields.map((field, index) => (
+              <div
+                key={field.clientId}
+                className="group rounded-lg border border-gray-200 bg-white p-4 transition-colors duration-200 dark:border-gray-800 dark:bg-gray-900"
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <GripVertical className="size-4 text-gray-300 opacity-0 transition-opacity group-hover:opacity-100 dark:text-gray-600" />
+                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                      Field {index + 1}
+                    </span>
+                    <FieldTypeBadge type={field.fieldType} />
+                  </div>
+                  {!disabled ? (
+                    <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => moveField(field.clientId, "up")}
+                        disabled={index === 0}
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => moveField(field.clientId, "down")}
+                        disabled={index === fields.length - 1}
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeField(field.clientId)}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Label</Label>
+                      <Input
+                        value={field.label}
+                        onChange={(e) =>
+                          updateField(field.clientId, { label: e.target.value })
+                        }
+                        disabled={disabled}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Type</Label>
+                      <Select
+                        value={field.fieldType}
+                        onValueChange={(value) => {
+                          if (!value) return;
+                          updateField(field.clientId, {
+                            fieldType: value as FieldType,
+                            options:
+                              value === FieldType.DROPDOWN ||
+                              value === FieldType.CHECKBOX
+                                ? field.options
+                                : [],
+                          });
+                        }}
+                        disabled={disabled}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(fieldTypeLabels).map(([value, label]) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={field.isRequired}
+                      onCheckedChange={(checked) =>
+                        updateField(field.clientId, { isRequired: checked })
+                      }
+                      disabled={disabled}
+                    />
+                    <Label>Required field</Label>
+                  </div>
+
+                  <FieldOptionsEditor field={field} />
+                  <ValidationEditor field={field} />
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
-        {fields.map((field, index) => (
-          <Card key={field.clientId}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="text-base">Field {index + 1}</CardTitle>
-              {!disabled ? (
-                <div className="flex items-center gap-1">
+        <div className="lg:col-span-1">
+          <div className="sticky top-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+            <h3 className="mb-1 font-medium text-gray-900 dark:text-gray-100">Add Field</h3>
+            <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
+              Choose a field type to add to your form.
+            </p>
+            {!disabled ? (
+              <div className="grid gap-2">
+                {Object.entries(fieldTypeLabels).map(([value, label]) => (
                   <Button
+                    key={value}
                     type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => moveField(field.clientId, "up")}
-                    disabled={index === 0}
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => moveField(field.clientId, "down")}
-                    disabled={index === fields.length - 1}
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeField(field.clientId)}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
-              ) : null}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Label</Label>
-                  <Input
-                    value={field.label}
-                    onChange={(e) =>
-                      updateField(field.clientId, { label: e.target.value })
-                    }
-                    disabled={disabled}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Type</Label>
-                  <Select
-                    value={field.fieldType}
-                    onValueChange={(value) => {
-                      if (!value) return;
-                      updateField(field.clientId, {
-                        fieldType: value as FieldType,
-                        options:
-                          value === FieldType.DROPDOWN ||
-                          value === FieldType.CHECKBOX
-                            ? field.options
-                            : [],
-                      });
+                    variant="outline"
+                    className="justify-start transition-colors duration-200"
+                    onClick={() => {
+                      addField();
+                      const latestFields = useFormBuilderStore.getState().fields;
+                      const newField = latestFields[latestFields.length - 1];
+                      if (newField) {
+                        updateField(newField.clientId, {
+                          fieldType: value as FieldType,
+                          label: label,
+                        });
+                      }
                     }}
-                    disabled={disabled}
                   >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(fieldTypeLabels).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <Plus className="mr-2 h-4 w-4" />
+                    {label}
+                  </Button>
+                ))}
               </div>
-
-              <div className="flex items-center gap-2">
-                <Switch
-                  checked={field.isRequired}
-                  onCheckedChange={(checked) =>
-                    updateField(field.clientId, { isRequired: checked })
-                  }
-                  disabled={disabled}
-                />
-                <Label>Required field</Label>
-              </div>
-
-              <FieldOptionsEditor field={field} />
-              <ValidationEditor field={field} />
-            </CardContent>
-          </Card>
-        ))}
+            ) : (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                This form version cannot be edited.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

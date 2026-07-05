@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
 import { listUsers } from "@/lib/services/user.service";
-import { AppHeader } from "@/components/layout/app-header";
+import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { UsersTable } from "@/components/users/users-table";
 
 export default async function UsersPage() {
@@ -14,14 +14,12 @@ export default async function UsersPage() {
   const users = await listUsers();
 
   return (
-    <>
+    <PageContent>
       <AppHeader
         title="User Management"
         description="Create and manage system users"
       />
-      <div className="flex-1 overflow-auto p-6">
-        <UsersTable users={users} />
-      </div>
-    </>
+      <UsersTable users={users} />
+    </PageContent>
   );
 }

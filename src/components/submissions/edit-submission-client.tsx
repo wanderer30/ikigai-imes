@@ -8,8 +8,7 @@ import { updateSubmissionAction } from "@/lib/actions/submission.actions";
 import { submissionStatusLabels } from "@/lib/constants";
 import { submissionValuesToFormValues } from "@/lib/services/dynamic-form.schema";
 import { DynamicFormRenderer } from "@/components/forms/dynamic-form-renderer";
-import { AppHeader } from "@/components/layout/app-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -69,41 +68,39 @@ export function EditSubmissionClient({
   }
 
   return (
-    <>
+    <PageContent>
       <AppHeader title={`Edit — ${formName}`} description="Update submission values and status" />
-      <div className="flex-1 overflow-auto p-6">
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle>Submission Details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={status}
-                onValueChange={(val) => setStatus(val as SubmissionStatus)}
-              >
-                <SelectTrigger className="w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(submissionStatusLabels).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <DynamicFormRenderer
-              fields={fields}
-              defaultValues={submissionValuesToFormValues(fields, values)}
-              onSubmit={handleSubmit}
-              submitLabel="Save Changes"
-            />
-          </CardContent>
-        </Card>
+      <div className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+        <h2 className="mb-4 text-lg font-medium text-gray-900 dark:text-gray-100">
+          Submission Details
+        </h2>
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <Label>Status</Label>
+            <Select
+              value={status}
+              onValueChange={(val) => setStatus(val as SubmissionStatus)}
+            >
+              <SelectTrigger className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(submissionStatusLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DynamicFormRenderer
+            fields={fields}
+            defaultValues={submissionValuesToFormValues(fields, values)}
+            onSubmit={handleSubmit}
+            submitLabel="Save Changes"
+          />
+        </div>
       </div>
-    </>
+    </PageContent>
   );
 }

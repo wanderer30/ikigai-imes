@@ -7,16 +7,25 @@ import {
   MOLDING_TALLY_SHEET_NAME,
   getMoldingFillPath,
 } from "@/lib/constants/molding-tally-sheet";
-import { AppHeader } from "@/components/layout/app-header";
-import { Badge } from "@/components/ui/badge";
+import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { ButtonLink } from "@/components/ui/button-link";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+function FormStatusBadge({ status }: { status: "DRAFT" | "PUBLISHED" }) {
+  const isPublished = status === "PUBLISHED";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+        isPublished
+          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
+          : "bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-400",
+      )}
+    >
+      {formStatusLabels[status]}
+    </span>
+  );
+}
 
 export default async function FormsPage() {
   const session = await requireAuth();
@@ -24,92 +33,101 @@ export default async function FormsPage() {
   const isAdmin = session.user.role === UserRole.ADMIN;
 
   return (
-    <>
+    <PageContent>
       <AppHeader
         title="Forms"
         description="Build, fill, and manage digital forms"
         actions={
           isAdmin ? (
-            <ButtonLink href="/forms/new">
+            <ButtonLink
+              href="/forms/new"
+              className="bg-blue-600 text-white hover:bg-blue-700"
+            >
               <Plus className="mr-2 h-4 w-4" />
               New Form
             </ButtonLink>
           ) : undefined
         }
       />
-      <div className="flex-1 overflow-auto p-6">
-        {forms.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-              <FileText className="mb-4 h-12 w-12 text-muted-foreground" />
-              <p className="text-lg font-medium">No forms yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {isAdmin
-                  ? "Create your first form to get started."
-                  : "An administrator needs to create and publish forms."}
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {forms.map((form) => {
-              const latestVersion = form.versions[0];
-              const isPublished = form.status === "PUBLISHED";
-              return (
-                <Card key={form.id}>
-                  <CardHeader>
-                    <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="text-lg">{form.name}</CardTitle>
-                      <Badge variant={isPublished ? "default" : "secondary"}>
-                        {formStatusLabels[form.status]}
-                      </Badge>
-                    </div>
-                    {form.description ? (
-                      <CardDescription>{form.description}</CardDescription>
-                    ) : null}
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <p className="text-xs text-muted-foreground">
-                      {form._count.versions} version(s) · Created by{" "}
-                      {form.creator.fullName}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {isAdmin ? (
-                        <ButtonLink variant="outline" size="sm" href={`/forms/${form.id}`}>
-                          <Settings className="mr-1 h-3 w-3" />
-                          Builder
-                        </ButtonLink>
-                      ) : null}
-                      {isPublished ? (
-                        <>
-                          <ButtonLink
-                            size="sm"
-                            href={
-                              form.name === MOLDING_TALLY_SHEET_NAME
-                                ? getMoldingFillPath(form.id)
-                                : `/forms/${form.id}/fill`
-                            }
-                          >
-                            <FileText className="mr-1 h-3 w-3" />
-                            Fill Form
-                          </ButtonLink>
-                          <ButtonLink variant="secondary" size="sm" href={`/forms/${form.id}/records`}>
-                            <ClipboardList className="mr-1 h-3 w-3" />
-                            Records
-                            {latestVersion
-                              ? ` (${latestVersion._count.submissions})`
-                              : ""}
-                          </ButtonLink>
-                        </>
-                      ) : null}
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </>
+
+      {forms.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-gray-200 bg-white py-16 text-center dark:border-gray-800 dark:bg-gray-900">
+          <FileText className="mb-4 h-12 w-12 text-gray-400" />
+          <p className="text-lg font-medium text-gray-900 dark:text-gray-100">No forms yet</p>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            {isAdmin
+              ? "Create your first form to get started."
+              : "An administrator needs to create and publish forms."}
+          </p>
+          {isAdmin ? (
+            <ButtonLink
+              href="/forms/new"
+              className="mt-6 bg-blue-600 text-white hover:bg-blue-700"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Create your first form
+            </ButtonLink>
+          ) : null}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {forms.map((form) => {
+            const latestVersion = form.versions[0];
+            const isPublished = form.status === "PUBLISHED";
+            return (
+              <div
+                key={form.id}
+                className="rounded-xl border border-gray-200 bg-white p-5 transition-shadow duration-200 hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
+              >
+                <div className="mb-3 flex items-start justify-between gap-2">
+                  <h2 className="font-medium text-gray-900 dark:text-gray-100">{form.name}</h2>
+                  <FormStatusBadge status={form.status} />
+                </div>
+                {form.description ? (
+                  <p className="mb-4 line-clamp-2 text-sm text-gray-500 dark:text-gray-400">
+                    {form.description}
+                  </p>
+                ) : (
+                  <div className="mb-4" />
+                )}
+                <p className="mb-4 text-xs text-gray-400 dark:text-gray-500">
+                  {form._count.versions} version(s) · Created by {form.creator.fullName}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {isAdmin ? (
+                    <ButtonLink variant="ghost" size="sm" href={`/forms/${form.id}`}>
+                      <Settings className="mr-1 h-3 w-3" />
+                      Edit
+                    </ButtonLink>
+                  ) : null}
+                  {isPublished ? (
+                    <>
+                      <ButtonLink
+                        variant="outline"
+                        size="sm"
+                        className="border-blue-600 text-blue-600 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-blue-950"
+                        href={
+                          form.name === MOLDING_TALLY_SHEET_NAME
+                            ? getMoldingFillPath(form.id)
+                            : `/forms/${form.id}/fill`
+                        }
+                      >
+                        <FileText className="mr-1 h-3 w-3" />
+                        Fill Form
+                      </ButtonLink>
+                      <ButtonLink variant="ghost" size="sm" href={`/forms/${form.id}/records`}>
+                        <ClipboardList className="mr-1 h-3 w-3" />
+                        Records
+                        {latestVersion ? ` (${latestVersion._count.submissions})` : ""}
+                      </ButtonLink>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </PageContent>
   );
 }

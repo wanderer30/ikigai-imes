@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { UserRole, UserStatus } from "@prisma/client";
-import { MoreHorizontal, Pencil, UserCheck, UserX } from "lucide-react";
+import { MoreHorizontal, Pencil, UserCheck, UserPlus, UserX, Users } from "lucide-react";
 import { toggleUserStatusAction } from "@/lib/actions/user.actions";
 import { userRoleLabels, userStatusLabels } from "@/lib/constants";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,6 +36,36 @@ type UsersTableProps = {
   users: UserRow[];
 };
 
+function RoleBadge({ role }: { role: UserRole }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+        role === UserRole.ADMIN
+          ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
+          : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+      )}
+    >
+      {userRoleLabels[role]}
+    </span>
+  );
+}
+
+function UserStatusBadge({ status }: { status: UserStatus }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+        status === UserStatus.ACTIVE
+          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
+          : "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400",
+      )}
+    >
+      {userStatusLabels[status]}
+    </span>
+  );
+}
+
 export function UsersTable({ users }: UsersTableProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
@@ -60,40 +90,51 @@ export function UsersTable({ users }: UsersTableProps) {
   return (
     <>
       <div className="mb-4 flex justify-end">
-        <Button onClick={handleCreate}>Add User</Button>
+        <Button
+          onClick={handleCreate}
+          className="bg-blue-600 text-white transition-colors duration-200 hover:bg-blue-700"
+        >
+          <UserPlus className="mr-2 h-4 w-4" />
+          Add User
+        </Button>
       </div>
-      <div className="rounded-md border">
+
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <Table>
           <TableHeader>
-            <TableRow>
-              <TableHead>Full Name</TableHead>
-              <TableHead>Username</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-[80px]">Actions</TableHead>
+            <TableRow className="border-gray-200 bg-gray-50 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900/50">
+              <TableHead className="text-gray-700 dark:text-gray-300">Full Name</TableHead>
+              <TableHead className="text-gray-700 dark:text-gray-300">Username</TableHead>
+              <TableHead className="text-gray-700 dark:text-gray-300">Role</TableHead>
+              <TableHead className="text-gray-700 dark:text-gray-300">Status</TableHead>
+              <TableHead className="w-[80px] text-gray-700 dark:text-gray-300">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {users.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                  No users found.
+                <TableCell colSpan={5} className="h-32 text-center">
+                  <div className="flex flex-col items-center gap-2 text-gray-500 dark:text-gray-400">
+                    <Users className="h-8 w-8 opacity-50" />
+                    <p>No users found.</p>
+                  </div>
                 </TableCell>
               </TableRow>
             ) : (
               users.map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell className="font-medium">{user.fullName}</TableCell>
-                  <TableCell>{user.username}</TableCell>
-                  <TableCell>{userRoleLabels[user.role]}</TableCell>
+                <TableRow
+                  key={user.id}
+                  className="transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                >
+                  <TableCell className="font-medium text-gray-900 dark:text-gray-100">
+                    {user.fullName}
+                  </TableCell>
+                  <TableCell className="text-gray-600 dark:text-gray-400">{user.username}</TableCell>
                   <TableCell>
-                    <Badge
-                      variant={
-                        user.status === UserStatus.ACTIVE ? "default" : "secondary"
-                      }
-                    >
-                      {userStatusLabels[user.status]}
-                    </Badge>
+                    <RoleBadge role={user.role} />
+                  </TableCell>
+                  <TableCell>
+                    <UserStatusBadge status={user.status} />
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>

@@ -10,14 +10,15 @@ import {
 } from "@/lib/actions/form.actions";
 import { useFormBuilderStore } from "@/lib/stores/form-builder.store";
 import { FormBuilder } from "@/components/forms/form-builder";
-import { AppHeader } from "@/components/layout/app-header";
-import { Badge } from "@/components/ui/badge";
+import { PageContent } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
+import { Input } from "@/components/ui/input";
 import {
   getMoldingFillPath,
   MOLDING_TALLY_SHEET_NAME,
 } from "@/lib/constants/molding-tally-sheet";
+import { cn } from "@/lib/utils";
 import { FileText } from "lucide-react";
 
 type FormBuilderPageClientProps = {
@@ -46,6 +47,22 @@ type FormBuilderPageClientProps = {
   draftHasSubmissions: boolean;
 };
 
+function FormStatusBadge({ status }: { status: FormStatus }) {
+  const isPublished = status === FormStatus.PUBLISHED;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+        isPublished
+          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
+          : "bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-400",
+      )}
+    >
+      {status}
+    </span>
+  );
+}
+
 export function FormBuilderPageClient({
   formId,
   formStatus,
@@ -56,6 +73,8 @@ export function FormBuilderPageClient({
   const router = useRouter();
   const loadFromForm = useFormBuilderStore((s) => s.loadFromForm);
   const toPayload = useFormBuilderStore((s) => s.toPayload);
+  const name = useFormBuilderStore((s) => s.name);
+  const setName = useFormBuilderStore((s) => s.setName);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
@@ -129,17 +148,26 @@ export function FormBuilderPageClient({
 
   return (
     <>
-      <AppHeader
-        title={initialData.name || "Form Builder"}
-        description="Design fields and validation rules, then publish"
-        actions={
-          <div className="flex items-center gap-2">
-            <Badge variant={formStatus === FormStatus.PUBLISHED ? "default" : "secondary"}>
-              {formStatus}
-            </Badge>
+      <div className="no-print sticky top-0 z-10 border-b border-gray-200 bg-white px-6 py-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={!canEditDraft || formStatus === FormStatus.PUBLISHED}
+              className="max-w-md border-none bg-transparent text-xl font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
+              placeholder="Form name"
+            />
+            <FormStatusBadge status={formStatus} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             {formStatus === FormStatus.PUBLISHED &&
             initialData.name === MOLDING_TALLY_SHEET_NAME ? (
-              <ButtonLink variant="secondary" href={getMoldingFillPath(formId)}>
+              <ButtonLink
+                variant="outline"
+                href={getMoldingFillPath(formId)}
+                className="border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+              >
                 <FileText className="mr-2 h-4 w-4" />
                 Fill Out
               </ButtonLink>
@@ -149,24 +177,35 @@ export function FormBuilderPageClient({
                 <Button variant="outline" onClick={handleSave} disabled={saving}>
                   {saving ? "Saving..." : "Save Draft"}
                 </Button>
-                <Button onClick={handlePublish} disabled={publishing}>
-                  {publishing ? "Publishing..." : hasPublishedVersion ? "Publish New Version" : "Publish"}
+                <Button
+                  onClick={handlePublish}
+                  disabled={publishing}
+                  className="bg-blue-600 text-white hover:bg-blue-700"
+                >
+                  {publishing
+                    ? "Publishing..."
+                    : hasPublishedVersion
+                      ? "Publish New Version"
+                      : "Publish"}
                 </Button>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
                 Current draft has submissions and cannot be edited
               </p>
             )}
           </div>
-        }
-      />
-      <div className="flex-1 overflow-auto p-6">
+        </div>
+      </div>
+      <PageContent>
+        <p className="mb-6 text-sm text-gray-500 dark:text-gray-400">
+          Design fields and validation rules, then publish.
+        </p>
         <FormBuilder
           readOnly={!canEditDraft}
           formStatus={canEditDraft ? formStatus : FormStatus.PUBLISHED}
         />
-      </div>
+      </PageContent>
     </>
   );
 }

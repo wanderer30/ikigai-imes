@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
-import { AppSidebar } from "@/components/layout/app-sidebar";
+import { AppShell } from "@/components/layout/app-shell";
 
 export default async function ProtectedLayout({
   children,
@@ -12,12 +12,11 @@ export default async function ProtectedLayout({
   if (!session) redirect("/login");
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <AppSidebar
-        userRole={session.user.role as UserRole}
-        userName={session.user.name ?? session.user.username}
-      />
-      <main className="flex flex-1 flex-col overflow-hidden">{children}</main>
-    </div>
+    <AppShell
+      userRole={session.user.role as UserRole}
+      userName={session.user.name ?? session.user.username}
+    >
+      {children}
+    </AppShell>
   );
 }

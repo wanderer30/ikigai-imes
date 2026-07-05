@@ -9,9 +9,9 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 import { FieldType, SubmissionStatus } from "@prisma/client";
-import { ArrowUpDown, Pencil } from "lucide-react";
+import { ArrowUpDown, ClipboardList, Pencil } from "lucide-react";
 import { submissionStatusLabels } from "@/lib/constants";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,17 +55,28 @@ type RecordsTableProps = {
   sortOrder: "asc" | "desc";
 };
 
-function statusVariant(status: SubmissionStatus) {
-  switch (status) {
-    case SubmissionStatus.DONE:
-      return "default" as const;
-    case SubmissionStatus.PENDING:
-      return "secondary" as const;
-    case SubmissionStatus.NEEDS_REVISION:
-      return "outline" as const;
-    default:
-      return "destructive" as const;
-  }
+function SubmissionStatusBadge({ status }: { status: SubmissionStatus }) {
+  const styles: Record<SubmissionStatus, string> = {
+    [SubmissionStatus.DONE]:
+      "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400",
+    [SubmissionStatus.PENDING]:
+      "bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-400",
+    [SubmissionStatus.NEEDS_REVISION]:
+      "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400",
+    [SubmissionStatus.CANCELLED]:
+      "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400",
+  };
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+        styles[status],
+      )}
+    >
+      {submissionStatusLabels[status]}
+    </span>
+  );
 }
 
 export function RecordsTable({
@@ -105,7 +116,9 @@ export function RecordsTable({
       accessorKey: "id",
       header: "ID",
       cell: ({ row }) => (
-        <span className="font-mono text-xs">{row.original.id.slice(0, 8)}...</span>
+        <span className="font-mono text-xs text-gray-600 dark:text-gray-400">
+          {row.original.id.slice(0, 8)}...
+        </span>
       ),
     },
     ...previewFields.map(([fieldId, meta]) => ({
@@ -119,11 +132,7 @@ export function RecordsTable({
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }) => (
-        <Badge variant={statusVariant(row.original.status)}>
-          {submissionStatusLabels[row.original.status]}
-        </Badge>
-      ),
+      cell: ({ row }) => <SubmissionStatusBadge status={row.original.status} />,
     },
     {
       accessorKey: "creator",
@@ -143,7 +152,11 @@ export function RecordsTable({
       id: "actions",
       header: "",
       cell: ({ row }) => (
-        <ButtonLink variant="ghost" size="sm" href={`/submissions/${row.original.id}/edit?formId=${formId}`}>
+        <ButtonLink
+          variant="ghost"
+          size="sm"
+          href={`/submissions/${row.original.id}/edit?formId=${formId}`}
+        >
           <Pencil className="mr-1 h-3 w-3" />
           Edit
         </ButtonLink>
@@ -196,9 +209,9 @@ export function RecordsTable({
             placeholder="Search records..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="w-64"
+            className="w-full sm:w-64"
           />
-          <Button type="submit" variant="secondary">
+          <Button type="submit" variant="outline" className="transition-colors duration-200">
             Search
           </Button>
         </form>
@@ -231,13 +244,19 @@ export function RecordsTable({
         </div>
       </div>
 
-      <div className="rounded-md border">
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow
+                key={headerGroup.id}
+                className="border-gray-200 bg-gray-50 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900/50 dark:hover:bg-gray-900/50"
+              >
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
+                  <TableHead
+                    key={header.id}
+                    className="sticky top-0 z-10 bg-gray-50 text-gray-700 dark:bg-gray-900/50 dark:text-gray-300"
+                  >
                     {header.isPlaceholder
                       ? null
                       : flexRender(header.column.columnDef.header, header.getContext())}
@@ -249,16 +268,19 @@ export function RecordsTable({
           <TableBody>
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
-                <TableCell
-                  colSpan={columns.length}
-                  className="h-24 text-center text-muted-foreground"
-                >
-                  No records found.
+                <TableCell colSpan={columns.length} className="h-32 text-center">
+                  <div className="flex flex-col items-center gap-2 text-gray-500 dark:text-gray-400">
+                    <ClipboardList className="h-8 w-8 opacity-50" />
+                    <p>No records found.</p>
+                  </div>
                 </TableCell>
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow
+                  key={row.id}
+                  className="transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -271,11 +293,11 @@ export function RecordsTable({
         </Table>
       </div>
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-gray-500 dark:text-gray-400">
           Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
         </p>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -284,7 +306,7 @@ export function RecordsTable({
           >
             Previous
           </Button>
-          <span className="flex items-center text-sm text-muted-foreground">
+          <span className="text-sm text-gray-500 dark:text-gray-400">
             Page {page} of {totalPages}
           </span>
           <Button

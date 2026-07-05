@@ -4,7 +4,7 @@ import { SubmissionStatus } from "@prisma/client";
 import { Plus } from "lucide-react";
 import { getFormById } from "@/lib/services/form.service";
 import { listSubmissions } from "@/lib/services/submission.service";
-import { AppHeader } from "@/components/layout/app-header";
+import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { RecordsTable } from "@/components/records/records-table";
 import { ButtonLink } from "@/components/ui/button-link";
 
@@ -61,24 +61,25 @@ export default async function FormRecordsPage({ params, searchParams }: PageProp
   const isPublished = form.status === "PUBLISHED";
 
   return (
-    <>
+    <PageContent>
       <AppHeader
         title={`${form.name} — Records`}
         description="Search, filter, and manage form submissions"
         actions={
           isPublished ? (
-            <ButtonLink href={`/forms/${formId}/fill`}>
+            <ButtonLink
+              href={`/forms/${formId}/fill`}
+              className="bg-blue-600 text-white hover:bg-blue-700"
+            >
               <Plus className="mr-2 h-4 w-4" />
               New Entry
             </ButtonLink>
           ) : undefined
         }
       />
-      <div className="flex-1 overflow-auto p-6">
-        <Suspense fallback={<div className="text-muted-foreground">Loading records...</div>}>
-          <RecordsContent formId={formId} query={query} />
-        </Suspense>
-      </div>
-    </>
+      <Suspense fallback={<div className="text-gray-500 dark:text-gray-400">Loading records...</div>}>
+        <RecordsContent formId={formId} query={query} />
+      </Suspense>
+    </PageContent>
   );
 }
