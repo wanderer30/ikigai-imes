@@ -67,7 +67,7 @@ export function SidebarNav({
   return (
     <div className={cn("flex h-full flex-col", className)}>
       <div className="flex h-14 items-center gap-3 border-b border-gray-200 px-5 dark:border-gray-800">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-blue-600 text-white">
+        <div className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm shadow-blue-600/30">
           <Building2 className="size-5" />
         </div>
         <div>
@@ -93,7 +93,7 @@ export function SidebarNav({
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200",
                 active
-                  ? "border-r-2 border-blue-600 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-950 dark:text-blue-400"
+                  ? "bg-blue-600 text-white shadow-sm shadow-blue-600/30 dark:bg-blue-600"
                   : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100",
               )}
             >

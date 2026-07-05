@@ -18,8 +18,8 @@ function FormStatusBadge({ status }: { status: "DRAFT" | "PUBLISHED" }) {
       className={cn(
         "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
         isPublished
-          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
-          : "bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-400",
+          ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
+          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
       )}
     >
       {formStatusLabels[status]}
@@ -51,8 +51,10 @@ export default async function FormsPage() {
       />
 
       {forms.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-gray-200 bg-white py-16 text-center dark:border-gray-800 dark:bg-gray-900">
-          <FileText className="mb-4 h-12 w-12 text-gray-400" />
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white py-16 text-center shadow-sm dark:border-gray-700 dark:bg-gray-900">
+          <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950">
+            <FileText className="h-8 w-8 text-blue-500 dark:text-blue-400" />
+          </div>
           <p className="text-lg font-medium text-gray-900 dark:text-gray-100">No forms yet</p>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {isAdmin
@@ -77,8 +79,14 @@ export default async function FormsPage() {
             return (
               <div
                 key={form.id}
-                className="rounded-xl border border-gray-200 bg-white p-5 transition-shadow duration-200 hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
+                className="group relative overflow-hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900"
               >
+                <div
+                  className={cn(
+                    "absolute inset-x-0 top-0 h-1 rounded-t-xl transition-opacity duration-200",
+                    isPublished ? "bg-blue-600" : "bg-blue-200 dark:bg-blue-900",
+                  )}
+                />
                 <div className="mb-3 flex items-start justify-between gap-2">
                   <h2 className="font-medium text-gray-900 dark:text-gray-100">{form.name}</h2>
                   <FormStatusBadge status={form.status} />

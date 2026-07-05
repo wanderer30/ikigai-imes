@@ -35,7 +35,7 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
   const isFullBleed = pathname.includes("/fill/molding-tally-sheet");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
+    <div className="flex h-screen overflow-hidden bg-gray-100 dark:bg-gray-950">
       <aside className="hidden w-64 shrink-0 border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 lg:flex">
         <SidebarNav userRole={userRole} userName={userName} className="w-full" />
       </aside>
