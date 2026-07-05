@@ -13,6 +13,12 @@ import { FormBuilder } from "@/components/forms/form-builder";
 import { AppHeader } from "@/components/layout/app-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import {
+  getMoldingFillPath,
+  MOLDING_TALLY_SHEET_NAME,
+} from "@/lib/constants/molding-tally-sheet";
+import { FileText } from "lucide-react";
 
 type FormBuilderPageClientProps = {
   formId: string;
@@ -131,6 +137,13 @@ export function FormBuilderPageClient({
             <Badge variant={formStatus === FormStatus.PUBLISHED ? "default" : "secondary"}>
               {formStatus}
             </Badge>
+            {formStatus === FormStatus.PUBLISHED &&
+            initialData.name === MOLDING_TALLY_SHEET_NAME ? (
+              <ButtonLink variant="secondary" href={getMoldingFillPath(formId)}>
+                <FileText className="mr-2 h-4 w-4" />
+                Fill Out
+              </ButtonLink>
+            ) : null}
             {canEditDraft ? (
               <>
                 <Button variant="outline" onClick={handleSave} disabled={saving}>

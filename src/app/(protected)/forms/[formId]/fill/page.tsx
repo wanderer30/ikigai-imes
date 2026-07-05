@@ -1,5 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getPublishedFormVersion } from "@/lib/services/form.service";
+import { MOLDING_TALLY_SHEET_NAME, getMoldingFillPath } from "@/lib/constants/molding-tally-sheet";
 import { FillFormClient } from "@/components/forms/fill-form-client";
 
 type PageProps = {
@@ -12,6 +13,10 @@ export default async function FillFormPage({ params }: PageProps) {
   if (!result) notFound();
 
   const { form, version } = result;
+
+  if (form.name === MOLDING_TALLY_SHEET_NAME) {
+    redirect(getMoldingFillPath(formId));
+  }
 
   return (
     <FillFormClient

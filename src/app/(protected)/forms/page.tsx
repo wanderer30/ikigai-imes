@@ -3,6 +3,10 @@ import { FileText, ClipboardList, Settings, Plus } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { listForms } from "@/lib/services/form.service";
 import { formStatusLabels } from "@/lib/constants";
+import {
+  MOLDING_TALLY_SHEET_NAME,
+  getMoldingFillPath,
+} from "@/lib/constants/molding-tally-sheet";
 import { AppHeader } from "@/components/layout/app-header";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -78,7 +82,14 @@ export default async function FormsPage() {
                       ) : null}
                       {isPublished ? (
                         <>
-                          <ButtonLink size="sm" href={`/forms/${form.id}/fill`}>
+                          <ButtonLink
+                            size="sm"
+                            href={
+                              form.name === MOLDING_TALLY_SHEET_NAME
+                                ? getMoldingFillPath(form.id)
+                                : `/forms/${form.id}/fill`
+                            }
+                          >
                             <FileText className="mr-1 h-3 w-3" />
                             Fill Form
                           </ButtonLink>

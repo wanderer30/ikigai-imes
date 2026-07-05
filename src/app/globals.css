@@ -128,3 +128,39 @@
     @apply font-sans;
   }
 }
+
+@media print {
+  aside,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  body {
+    background: white !important;
+  }
+
+  .molding-tally-print {
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .molding-tally-print table {
+    font-size: 10pt;
+  }
+
+  .molding-tally-print input,
+  .molding-tally-print textarea {
+    background: white !important;
+  }
+
+  .molding-tally-print .bg-gray-50,
+  .molding-tally-print .bg-gray-100 {
+    background: white !important;
+  }
+}
