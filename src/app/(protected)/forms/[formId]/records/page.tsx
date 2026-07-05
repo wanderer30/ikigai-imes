@@ -1,9 +1,10 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
-import { SubmissionStatus } from "@prisma/client";
+import { notFound, redirect } from "next/navigation";
+import { SubmissionStatus, UserRole } from "@prisma/client";
 import { Plus } from "lucide-react";
 import { getFormById } from "@/lib/services/form.service";
 import { listSubmissions } from "@/lib/services/submission.service";
+import { requireAuth } from "@/lib/session";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { RecordsTable } from "@/components/records/records-table";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -52,6 +53,11 @@ async function RecordsContent({
 }
 
 export default async function FormRecordsPage({ params, searchParams }: PageProps) {
+  const session = await requireAuth();
+  if (session.user.role !== UserRole.ADMIN) {
+    redirect("/forms");
+  }
+
   const { formId } = await params;
   const query = await searchParams;
 

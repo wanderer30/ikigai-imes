@@ -15,7 +15,7 @@ export async function listForms() {
       versions: {
         orderBy: { versionNumber: "desc" },
         take: 1,
-        include: { _count: { select: { submissions: true } } },
+        include: { _count: { select: { submissions: true, fields: true } } },
       },
       _count: { select: { versions: true } },
     },

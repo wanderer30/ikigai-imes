@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { UserRole } from "@prisma/client";
+import { requireAuth } from "@/lib/session";
 import { getSubmissionById } from "@/lib/services/submission.service";
 import { EditSubmissionClient } from "@/components/submissions/edit-submission-client";
 
@@ -8,6 +10,11 @@ type PageProps = {
 };
 
 export default async function EditSubmissionPage({ params, searchParams }: PageProps) {
+  const session = await requireAuth();
+  if (session.user.role !== UserRole.ADMIN) {
+    redirect("/forms");
+  }
+
   const { submissionId } = await params;
   const { formId: queryFormId } = await searchParams;
 
