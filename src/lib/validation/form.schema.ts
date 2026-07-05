@@ -22,8 +22,17 @@ export const formFieldSchema = z.object({
   fieldType: z.nativeEnum(FieldType),
   order: z.number().int().min(0),
   isRequired: z.boolean().default(false),
+  columnSpan: z.number().int().min(1).max(4).default(1),
   options: z.array(fieldOptionSchema).default([]),
   validation: fieldValidationSchema.optional().nullable(),
+});
+
+export const formSectionSchema = z.object({
+  id: z.string().optional(),
+  title: z.string().min(1, "Section title is required").max(200),
+  order: z.number().int().min(0),
+  columns: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(1),
+  fields: z.array(formFieldSchema).min(1, "Each section must have at least one field"),
 });
 
 export const createFormSchema = z.object({
@@ -32,9 +41,10 @@ export const createFormSchema = z.object({
 });
 
 export const updateFormSchema = createFormSchema.extend({
-  fields: z.array(formFieldSchema).min(1, "At least one field is required"),
+  sections: z.array(formSectionSchema).min(1, "At least one section is required"),
 });
 
 export type FormFieldInput = z.infer<typeof formFieldSchema>;
+export type FormSectionInput = z.infer<typeof formSectionSchema>;
 export type CreateFormInput = z.infer<typeof createFormSchema>;
 export type UpdateFormInput = z.infer<typeof updateFormSchema>;

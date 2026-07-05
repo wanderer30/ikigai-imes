@@ -2,10 +2,7 @@ import { FormStatus } from "@prisma/client";
 import { FileText } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { listForms } from "@/lib/services/form.service";
-import {
-  MOLDING_TALLY_SHEET_NAME,
-  getMoldingFillPath,
-} from "@/lib/constants/molding-tally-sheet";
+import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { surfaces } from "@/lib/ui/theme";
 import { cn } from "@/lib/utils";
@@ -50,11 +47,7 @@ export default async function FormsPage() {
               )}
               <ButtonLink
                 className="w-full bg-blue-600 text-white hover:bg-blue-700"
-                href={
-                  form.name === MOLDING_TALLY_SHEET_NAME
-                    ? getMoldingFillPath(form.id)
-                    : `/forms/${form.id}/fill`
-                }
+                href={getDedicatedFillPath(form.name, form.id) ?? `/forms/${form.id}/fill`}
               >
                 <FileText className="mr-2 h-4 w-4" />
                 Fill Form

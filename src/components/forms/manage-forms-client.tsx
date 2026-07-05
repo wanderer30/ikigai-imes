@@ -14,10 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formStatusLabels } from "@/lib/constants";
-import {
-  MOLDING_TALLY_SHEET_NAME,
-  getMoldingFillPath,
-} from "@/lib/constants/molding-tally-sheet";
+import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { cn } from "@/lib/utils";
 import { surfaces } from "@/lib/ui/theme";
 import { deleteFormAction } from "@/lib/actions/form.actions";
@@ -243,9 +240,7 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
               filteredForms.map((form) => {
                 const fillHref =
                   form.status === FormStatus.PUBLISHED
-                    ? form.name === MOLDING_TALLY_SHEET_NAME
-                      ? getMoldingFillPath(form.id)
-                      : `/forms/${form.id}/fill`
+                    ? getDedicatedFillPath(form.name, form.id) ?? `/forms/${form.id}/fill`
                     : null;
 
                 return (

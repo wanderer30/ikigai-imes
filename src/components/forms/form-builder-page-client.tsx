@@ -9,15 +9,13 @@ import {
   saveFormDraftAction,
 } from "@/lib/actions/form.actions";
 import { useFormBuilderStore } from "@/lib/stores/form-builder.store";
-import { FormBuilder } from "@/components/forms/form-builder";
+import type { FormSectionWithFields } from "@/lib/services/form-sections";
+import { FormBuilderClient } from "@/components/forms/builder/FormBuilderClient";
 import { PageContent } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input } from "@/components/ui/input";
-import {
-  getMoldingFillPath,
-  MOLDING_TALLY_SHEET_NAME,
-} from "@/lib/constants/molding-tally-sheet";
+import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { cn } from "@/lib/utils";
 import { statusBadge, surfaces } from "@/lib/ui/theme";
 import { FileText } from "lucide-react";
@@ -28,21 +26,7 @@ type FormBuilderPageClientProps = {
   initialData: {
     name: string;
     description: string | null;
-    fields: {
-      id: string;
-      label: string;
-      fieldType: import("@prisma/client").FieldType;
-      order: number;
-      isRequired: boolean;
-      options: { id: string; value: string; label: string; order: number }[];
-      validationRules: {
-        id: string;
-        minValue: number | null;
-        maxValue: number | null;
-        regexPattern: string | null;
-        errorMessage: string | null;
-      }[];
-    }[];
+    sections: FormSectionWithFields[];
   };
   hasPublishedVersion: boolean;
   draftHasSubmissions: boolean;
@@ -74,28 +58,7 @@ export function FormBuilderPageClient({
     loadFromForm({
       name: initialData.name,
       description: initialData.description,
-      fields: initialData.fields.map((f) => ({
-        id: f.id,
-        label: f.label,
-        fieldType: f.fieldType,
-        order: f.order,
-        isRequired: f.isRequired,
-        options: f.options.map((o) => ({
-          id: o.id,
-          value: o.value,
-          label: o.label,
-          order: o.order,
-        })),
-        validation: f.validationRules[0]
-          ? {
-              id: f.validationRules[0].id,
-              minValue: f.validationRules[0].minValue,
-              maxValue: f.validationRules[0].maxValue,
-              regexPattern: f.validationRules[0].regexPattern,
-              errorMessage: f.validationRules[0].errorMessage,
-            }
-          : null,
-      })),
+      sections: initialData.sections,
     });
   }, [initialData, loadFromForm]);
 
@@ -153,11 +116,10 @@ export function FormBuilderPageClient({
             <FormStatusBadge status={formStatus} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {formStatus === FormStatus.PUBLISHED &&
-            initialData.name === MOLDING_TALLY_SHEET_NAME ? (
+            {formStatus === FormStatus.PUBLISHED && getDedicatedFillPath(initialData.name, formId) ? (
               <ButtonLink
                 variant="outline"
-                href={getMoldingFillPath(formId)}
+                href={getDedicatedFillPath(initialData.name, formId)!}
                 className="border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
               >
                 <FileText className="mr-2 h-4 w-4" />
@@ -191,9 +153,9 @@ export function FormBuilderPageClient({
       </div>
       <PageContent>
         <p className="mb-6 text-sm text-gray-500 dark:text-gray-400">
-          Design fields and validation rules, then publish.
+          Organize fields into sections and set column layouts for each section.
         </p>
-        <FormBuilder
+        <FormBuilderClient
           readOnly={!canEditDraft}
           formStatus={canEditDraft ? formStatus : FormStatus.PUBLISHED}
         />

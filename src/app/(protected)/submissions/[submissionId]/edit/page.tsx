@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
 import { getSubmissionById } from "@/lib/services/submission.service";
+import { groupVersionIntoSections } from "@/lib/services/form-sections";
 import { EditSubmissionClient } from "@/components/submissions/edit-submission-client";
 
 type PageProps = {
@@ -22,6 +23,7 @@ export default async function EditSubmissionPage({ params, searchParams }: PageP
   if (!submission) notFound();
 
   const formId = queryFormId ?? submission.formVersion.formId;
+  const sections = groupVersionIntoSections(submission.formVersion);
 
   return (
     <EditSubmissionClient
@@ -29,14 +31,7 @@ export default async function EditSubmissionPage({ params, searchParams }: PageP
       formId={formId}
       formName={submission.formVersion.form.name}
       initialStatus={submission.status}
-      fields={submission.formVersion.fields.map((f) => ({
-        id: f.id,
-        label: f.label,
-        fieldType: f.fieldType,
-        isRequired: f.isRequired,
-        options: f.options.map((o) => ({ value: o.value, label: o.label })),
-        validationRules: f.validationRules,
-      }))}
+      sections={sections}
       values={submission.values.map((v) => ({
         fieldId: v.fieldId,
         value: v.value,

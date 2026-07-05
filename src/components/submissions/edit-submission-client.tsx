@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { updateSubmissionAction } from "@/lib/actions/submission.actions";
 import { submissionStatusLabels } from "@/lib/constants";
 import { submissionValuesToFormValues } from "@/lib/services/dynamic-form.schema";
+import type { FormSectionWithFields } from "@/lib/services/form-sections";
 import { DynamicFormRenderer } from "@/components/forms/dynamic-form-renderer";
 import { AppHeader, PageCard, PageContent } from "@/components/layout/app-header";
 import { Label } from "@/components/ui/label";
@@ -23,19 +24,7 @@ type EditSubmissionClientProps = {
   formId: string;
   formName: string;
   initialStatus: SubmissionStatus;
-  fields: {
-    id: string;
-    label: string;
-    fieldType: import("@prisma/client").FieldType;
-    isRequired: boolean;
-    options: { value: string; label: string }[];
-    validationRules: {
-      minValue: number | null;
-      maxValue: number | null;
-      regexPattern: string | null;
-      errorMessage: string | null;
-    }[];
-  }[];
+  sections: FormSectionWithFields[];
   values: { fieldId: string; value: string }[];
 };
 
@@ -43,11 +32,31 @@ export function EditSubmissionClient({
   submissionId,
   formId,
   initialStatus,
-  fields,
+  sections,
   values,
 }: EditSubmissionClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
+
+  const flatFields = sections.flatMap((s) =>
+    s.fields.map((f) => ({
+      id: f.id!,
+      label: f.label,
+      fieldType: f.fieldType,
+      isRequired: f.isRequired,
+      options: (f.options ?? []).map((o) => ({ value: o.value, label: o.label })),
+      validationRules: f.validation
+        ? [
+            {
+              minValue: f.validation.minValue ?? null,
+              maxValue: f.validation.maxValue ?? null,
+              regexPattern: f.validation.regexPattern ?? null,
+              errorMessage: f.validation.errorMessage ?? null,
+            },
+          ]
+        : [],
+    })),
+  );
 
   async function handleSubmit(
     formValues: { fieldId: string; value: string | number | boolean | null }[],
@@ -69,7 +78,7 @@ export function EditSubmissionClient({
   return (
     <PageContent>
       <AppHeader description="Update submission values and status" />
-      <PageCard className="max-w-2xl">
+      <PageCard className="max-w-4xl">
         <div className="space-y-6">
           <div className="space-y-2">
             <Label>Status</Label>
@@ -90,8 +99,8 @@ export function EditSubmissionClient({
             </Select>
           </div>
           <DynamicFormRenderer
-            fields={fields}
-            defaultValues={submissionValuesToFormValues(fields, values)}
+            sections={sections}
+            defaultValues={submissionValuesToFormValues(flatFields, values)}
             onSubmit={handleSubmit}
             submitLabel="Save Changes"
           />

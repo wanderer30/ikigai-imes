@@ -38,7 +38,9 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
   const pageTitle = getPageTitle(pathname);
-  const isFullBleed = pathname.includes("/fill/molding-tally-sheet");
+  const isFullBleed =
+    pathname.includes("/fill/molding-tally-sheet") ||
+    pathname.includes("/fill/parts-manufacturing-control-record");
 
   useEffect(() => {
     setMounted(true);

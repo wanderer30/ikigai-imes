@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getPublishedFormVersion } from "@/lib/services/form.service";
-import { MOLDING_TALLY_SHEET_NAME, getMoldingFillPath } from "@/lib/constants/molding-tally-sheet";
+import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { FillFormClient } from "@/components/forms/fill-form-client";
 
 type PageProps = {
@@ -12,10 +12,11 @@ export default async function FillFormPage({ params }: PageProps) {
   const result = await getPublishedFormVersion(formId);
   if (!result) notFound();
 
-  const { form, version } = result;
+  const { form, version, sections } = result;
 
-  if (form.name === MOLDING_TALLY_SHEET_NAME) {
-    redirect(getMoldingFillPath(formId));
+  const dedicatedPath = getDedicatedFillPath(form.name, formId);
+  if (dedicatedPath) {
+    redirect(dedicatedPath);
   }
 
   return (
@@ -23,14 +24,7 @@ export default async function FillFormPage({ params }: PageProps) {
       formId={form.id}
       formName={form.name}
       formVersionId={version.id}
-      fields={version.fields.map((f) => ({
-        id: f.id,
-        label: f.label,
-        fieldType: f.fieldType,
-        isRequired: f.isRequired,
-        options: f.options.map((o) => ({ value: o.value, label: o.label })),
-        validationRules: f.validationRules,
-      }))}
+      sections={sections}
     />
   );
 }

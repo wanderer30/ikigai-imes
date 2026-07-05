@@ -77,6 +77,7 @@ export async function getSubmissionById(submissionId: string) {
       formVersion: {
         include: {
           form: true,
+          sections: { orderBy: { order: "asc" } },
           fields: {
             orderBy: { order: "asc" },
             include: {

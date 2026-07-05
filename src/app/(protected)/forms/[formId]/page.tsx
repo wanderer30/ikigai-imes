@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
 import { getFormById } from "@/lib/services/form.service";
+import { groupVersionIntoSections } from "@/lib/services/form-sections";
 import { FormBuilderPageClient } from "@/components/forms/form-builder-page-client";
 
 type PageProps = {
@@ -21,6 +22,8 @@ export default async function FormBuilderPage({ params }: PageProps) {
   const draftVersion =
     form.versions.find((v) => !v.publishedAt) ?? form.versions[0];
 
+  const sections = draftVersion ? groupVersionIntoSections(draftVersion) : [];
+
   return (
     <FormBuilderPageClient
       formId={form.id}
@@ -30,7 +33,7 @@ export default async function FormBuilderPage({ params }: PageProps) {
       initialData={{
         name: form.name,
         description: form.description,
-        fields: draftVersion?.fields ?? [],
+        sections,
       }}
     />
   );

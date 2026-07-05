@@ -85,6 +85,7 @@ model FormVersion {
   updatedAt     DateTime  @updatedAt
 
   form        Form             @relation(fields: [formId], references: [id], onDelete: Cascade)
+  sections    FormSection[]
   fields      FormField[]
   submissions FormSubmission[]
 
@@ -92,22 +93,42 @@ model FormVersion {
   @@index([formId])
 }
 
+model FormSection {
+  id            String   @id @default(cuid())
+  formVersionId String
+  title         String
+  order         Int
+  columns       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  formVersion FormVersion @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+  fields      FormField[]
+
+  @@index([formVersionId])
+}
+
 model FormField {
   id            String    @id @default(cuid())
   formVersionId String
+  sectionId     String?
+  sectionTitle  String?
   label         String
   fieldType     FieldType
   order         Int
   isRequired    Boolean   @default(false)
+  columnSpan    Int       @default(1)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  formVersion     FormVersion           @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
-  options         FieldOption[]
-  validationRules FieldValidationRule[]
+  formVersion      FormVersion           @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+  section          FormSection?          @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  options          FieldOption[]
+  validationRules  FieldValidationRule[]
   submissionValues SubmissionValue[]
 
   @@index([formVersionId])
+  @@index([sectionId])
 }
 
 model FieldOption {

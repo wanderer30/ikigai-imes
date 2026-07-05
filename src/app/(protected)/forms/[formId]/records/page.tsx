@@ -4,10 +4,7 @@ import { SubmissionStatus, UserRole } from "@prisma/client";
 import { getFormById } from "@/lib/services/form.service";
 import { listSubmissions } from "@/lib/services/submission.service";
 import { requireAuth } from "@/lib/session";
-import {
-  MOLDING_TALLY_SHEET_NAME,
-  getMoldingFillPath,
-} from "@/lib/constants/molding-tally-sheet";
+import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { RecordsTable } from "@/components/records/records-table";
 
@@ -71,9 +68,7 @@ export default async function FormRecordsPage({ params, searchParams }: PageProp
 
   const fillHref =
     form.status === "PUBLISHED"
-      ? form.name === MOLDING_TALLY_SHEET_NAME
-        ? getMoldingFillPath(formId)
-        : `/forms/${formId}/fill`
+      ? getDedicatedFillPath(form.name, formId) ?? `/forms/${formId}/fill`
       : undefined;
 
   return (

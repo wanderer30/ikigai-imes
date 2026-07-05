@@ -4,8 +4,22 @@ import {
   createFormSchema,
   updateFormSchema,
   type CreateFormInput,
+  type FormSectionInput,
   type UpdateFormInput,
 } from "@/lib/validation/form.schema";
+import { groupVersionIntoSections } from "@/lib/services/form-sections";
+
+const versionInclude = {
+  sections: { orderBy: { order: "asc" as const } },
+  fields: {
+    orderBy: { order: "asc" as const },
+    include: {
+      options: { orderBy: { order: "asc" as const } },
+      validationRules: true,
+    },
+  },
+  _count: { select: { submissions: true } },
+};
 
 export async function listForms() {
   return db.form.findMany({
@@ -29,16 +43,7 @@ export async function getFormById(formId: string) {
       creator: { select: { fullName: true } },
       versions: {
         orderBy: { versionNumber: "desc" },
-        include: {
-          fields: {
-            orderBy: { order: "asc" },
-            include: {
-              options: { orderBy: { order: "asc" } },
-              validationRules: true,
-            },
-          },
-          _count: { select: { submissions: true } },
-        },
+        include: versionInclude,
       },
     },
   });
@@ -52,37 +57,97 @@ export async function getPublishedFormVersion(formId: string) {
         where: { publishedAt: { not: null } },
         orderBy: { versionNumber: "desc" },
         take: 1,
-        include: {
-          fields: {
-            orderBy: { order: "asc" },
-            include: {
-              options: { orderBy: { order: "asc" } },
-              validationRules: true,
-            },
-          },
-        },
+        include: versionInclude,
       },
     },
   });
 
   if (!form || form.versions.length === 0) return null;
-  return { form, version: form.versions[0] };
+  const version = form.versions[0];
+  return {
+    form,
+    version,
+    sections: groupVersionIntoSections(version),
+  };
 }
 
 export async function getFormVersionById(versionId: string) {
-  return db.formVersion.findUnique({
+  const version = await db.formVersion.findUnique({
     where: { id: versionId },
     include: {
       form: true,
-      fields: {
-        orderBy: { order: "asc" },
-        include: {
-          options: { orderBy: { order: "asc" } },
-          validationRules: true,
-        },
-      },
+      ...versionInclude,
     },
   });
+
+  if (!version) return null;
+
+  return {
+    ...version,
+    sectionsGrouped: groupVersionIntoSections(version),
+  };
+}
+
+async function persistSectionsAndFields(
+  tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+  formVersionId: string,
+  sections: FormSectionInput[],
+) {
+  await tx.formField.deleteMany({ where: { formVersionId } });
+  await tx.formSection.deleteMany({ where: { formVersionId } });
+
+  let globalFieldOrder = 0;
+
+  for (const section of sections) {
+    const createdSection = await tx.formSection.create({
+      data: {
+        formVersionId,
+        title: section.title,
+        order: section.order,
+        columns: section.columns,
+      },
+    });
+
+    for (const field of section.fields) {
+      const needsOptions =
+        field.fieldType === FieldType.DROPDOWN ||
+        field.fieldType === FieldType.CHECKBOX;
+
+      await tx.formField.create({
+        data: {
+          formVersionId,
+          sectionId: createdSection.id,
+          sectionTitle: section.title,
+          label: field.label,
+          fieldType: field.fieldType,
+          order: globalFieldOrder,
+          isRequired: field.isRequired,
+          columnSpan: field.columnSpan ?? 1,
+          options: needsOptions
+            ? {
+                create: field.options.map((opt, idx) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  order: opt.order ?? idx,
+                })),
+              }
+            : undefined,
+          validationRules: field.validation
+            ? {
+                create: {
+                  minValue: field.validation.minValue ?? null,
+                  maxValue: field.validation.maxValue ?? null,
+                  regexPattern: field.validation.regexPattern ?? null,
+                  errorMessage: field.validation.errorMessage ?? null,
+                },
+              }
+            : undefined,
+        },
+      });
+
+      globalFieldOrder += 1;
+    }
+  }
 }
 
 export async function createForm(input: CreateFormInput, userId: string) {
@@ -106,10 +171,7 @@ export async function createForm(input: CreateFormInput, userId: string) {
   });
 }
 
-export async function saveFormDraft(
-  formId: string,
-  input: UpdateFormInput,
-) {
+export async function saveFormDraft(formId: string, input: UpdateFormInput) {
   const data = updateFormSchema.parse(input);
 
   const form = await db.form.findUnique({
@@ -134,6 +196,11 @@ export async function saveFormDraft(
     throw new Error("This version has submissions and cannot be modified");
   }
 
+  const totalFields = data.sections.reduce((sum, s) => sum + s.fields.length, 0);
+  if (totalFields === 0) {
+    throw new Error("Form must have at least one field");
+  }
+
   await db.$transaction(async (tx) => {
     await tx.form.update({
       where: { id: formId },
@@ -144,44 +211,7 @@ export async function saveFormDraft(
       },
     });
 
-    await tx.formField.deleteMany({ where: { formVersionId: draftVersion.id } });
-
-    for (const field of data.fields) {
-      const needsOptions =
-        field.fieldType === FieldType.DROPDOWN ||
-        field.fieldType === FieldType.CHECKBOX;
-
-      const createdField = await tx.formField.create({
-        data: {
-          formVersionId: draftVersion.id,
-          label: field.label,
-          fieldType: field.fieldType,
-          order: field.order,
-          isRequired: field.isRequired,
-          options: needsOptions
-            ? {
-                create: field.options.map((opt, idx) => ({
-                  value: opt.value,
-                  label: opt.label,
-                  order: opt.order ?? idx,
-                })),
-              }
-            : undefined,
-          validationRules: field.validation
-            ? {
-                create: {
-                  minValue: field.validation.minValue ?? null,
-                  maxValue: field.validation.maxValue ?? null,
-                  regexPattern: field.validation.regexPattern ?? null,
-                  errorMessage: field.validation.errorMessage ?? null,
-                },
-              }
-            : undefined,
-        },
-      });
-
-      void createdField;
-    }
+    await persistSectionsAndFields(tx, draftVersion.id, data.sections);
   });
 
   return getFormById(formId);
