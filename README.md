@@ -1,36 +1,93 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Digital Paperwork System (Phase 1)
 
-## Getting Started
+Local, offline-first web application for digitizing manufacturing paper forms. Runs entirely on the client's PC with no internet dependency.
 
-First, run the development server:
+## Tech Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Next.js 15** (App Router) + TypeScript
+- **MySQL** (local via XAMPP or similar)
+- **Prisma** ORM
+- **NextAuth.js** (Credentials provider)
+- **Tailwind CSS + shadcn/ui**
+- **react-hook-form + zod**
+- **zustand** (form builder state)
+- **@tanstack/react-table** (records table)
+
+## Prerequisites
+
+1. **Node.js 20+**
+2. **MySQL** — e.g. [XAMPP](https://www.apachefriends.org/) with MySQL running on `localhost:3306`
+3. Create the database:
+
+```sql
+CREATE DATABASE digital_paperwork CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cd digital-paperwork
+npm install
+cp .env.example .env
+# Edit .env if your MySQL credentials differ
+npm run db:setup
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open [http://localhost:3000](http://localhost:3000)
 
-## Learn More
+## Default Accounts (seeded)
 
-To learn more about Next.js, take a look at the following resources:
+| Username | Password  | Role          |
+|----------|-----------|---------------|
+| admin    | admin123  | Admin         |
+| user     | user123   | Standard User |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Phase 1 Features
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Local credentials auth (login / logout / route protection)
+- Admin user management (create, edit, activate/deactivate)
+- Generic form builder (fields, types, validation, publish)
+- Dynamic form renderer (react-hook-form + zod from field definitions)
+- Records table (search, filter by status, sort, paginate, edit)
+- All data persists in local MySQL
 
-## Deploy on Vercel
+## Scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Command           | Description                    |
+|-------------------|--------------------------------|
+| `npm run dev`     | Start development server       |
+| `npm run build`   | Production build               |
+| `npm run start`   | Start production server        |
+| `npm run db:setup`| Migrate + seed database        |
+| `npm run db:seed` | Re-run seed data               |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Local Deployment Test
+
+1. Create a form as **admin**, add fields, publish
+2. Log in as **user**, fill and submit the form
+3. View records, edit a submission, change status
+4. Stop the app (`Ctrl+C`), restart with `npm run dev`
+5. Confirm all data persists
+6. Disconnect from the internet — app continues to work (no external API calls)
+
+## Environment Variables
+
+```env
+DATABASE_URL="mysql://root:@localhost:3306/digital_paperwork"
+AUTH_SECRET="your-random-secret-at-least-32-characters"
+```
+
+## Architecture
+
+- Business logic: `src/lib/services/` and `src/lib/validation/`
+- Server actions: `src/lib/actions/`
+- UI components: `src/components/`
+- All DB writes include audit fields (`createdBy`, `createdAt`, `updatedBy`, `updatedAt`)
+
+## Out of Scope (Phase 2+)
+
+- Process/workflow graphs
+- Prefill from previous submissions
+- Dashboard / audit log
+- File uploads / conditional fields
