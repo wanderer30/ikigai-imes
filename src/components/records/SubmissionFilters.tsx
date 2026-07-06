@@ -85,6 +85,10 @@ export function SubmissionFilters({
 
         {!fixedFormId ? (
           <Select
+            items={{
+              all: "All forms",
+              ...Object.fromEntries(forms.map((form) => [form.id, form.name])),
+            }}
             value={searchParams.get("formId") ?? "all"}
             onValueChange={(val) =>
               updateParams({
@@ -108,6 +112,7 @@ export function SubmissionFilters({
         ) : null}
 
         <Select
+          items={{ all: "All statuses", ...submissionStatusLabels }}
           value={status ?? "all"}
           onValueChange={(val) =>
             updateParams({
