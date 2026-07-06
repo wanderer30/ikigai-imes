@@ -65,18 +65,6 @@ export function formatAuditLogDetail(
       return "User signed in";
     case AuditAction.USER_LOGOUT:
       return "User signed out";
-    case AuditAction.WORKFLOW_CREATED:
-      return "Workflow created";
-    case AuditAction.WORKFLOW_UPDATED:
-      return "Workflow updated";
-    case AuditAction.WORKFLOW_ARCHIVED:
-      return "Workflow archived";
-    case AuditAction.CASE_STARTED:
-      return "Workflow case started";
-    case AuditAction.CASE_COMPLETED:
-      return "Workflow case completed";
-    case AuditAction.PROCESS_COMPLETED:
-      return "Process step completed";
     default:
       break;
   }

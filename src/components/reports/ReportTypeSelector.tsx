@@ -7,7 +7,6 @@ const REPORT_OPTIONS: { value: ReportType; label: string }[] = [
   { value: "submissions-summary", label: "Submissions Summary" },
   { value: "form-activity", label: "Form Activity Report" },
   { value: "user-activity", label: "User Activity Report" },
-  { value: "workflow-case", label: "Workflow / Case Report" },
 ];
 
 type ReportTypeSelectorProps = {

@@ -1,14 +1,10 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import type {
   FormActivityRow,
   SubmissionSummaryRow,
   UserActivityRow,
-  WorkflowCaseRow,
 } from "@/lib/services/reports.service";
-import { submissionStatusLabels } from "@/lib/constants";
 import { formatSubmissionDate, shortRecordId } from "@/lib/utils/dates";
 import { SubmissionStatusBadge } from "@/components/records/SubmissionStatusBadge";
 import {
@@ -29,7 +25,6 @@ type ReportTableProps = {
   };
   formActivity?: { rows: FormActivityRow[] };
   userActivity?: { rows: UserActivityRow[] };
-  workflowCase?: { rows: WorkflowCaseRow[] };
 };
 
 export function ReportTable({
@@ -37,7 +32,6 @@ export function ReportTable({
   submissionsSummary,
   formActivity,
   userActivity,
-  workflowCase,
 }: ReportTableProps) {
   if (reportType === "submissions-summary" && submissionsSummary) {
     const { rows, summary } = submissionsSummary;
@@ -144,82 +138,9 @@ export function ReportTable({
     );
   }
 
-  if (reportType === "workflow-case" && workflowCase) {
-    return <WorkflowCaseTable rows={workflowCase.rows} />;
-  }
-
   return (
     <p className="py-8 text-center text-sm text-muted-foreground">
       Generate a report to see results here.
     </p>
-  );
-}
-
-function WorkflowCaseTable({ rows }: { rows: WorkflowCaseRow[] }) {
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  function toggle(id: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-8" />
-          <TableHead>Workflow Name</TableHead>
-          <TableHead>Total Cases</TableHead>
-          <TableHead>Completed</TableHead>
-          <TableHead>In Progress</TableHead>
-          <TableHead>Avg. Steps Completed</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <Fragment key={row.workflowId}>
-            <TableRow
-              key={row.workflowId}
-              className="cursor-pointer"
-              onClick={() => toggle(row.workflowId)}
-            >
-              <TableCell>
-                {expanded.has(row.workflowId) ? (
-                  <ChevronDown className="size-4" />
-                ) : (
-                  <ChevronRight className="size-4" />
-                )}
-              </TableCell>
-              <TableCell className="font-medium">{row.workflowName}</TableCell>
-              <TableCell>{row.totalCases}</TableCell>
-              <TableCell>{row.completedCases}</TableCell>
-              <TableCell>{row.inProgressCases}</TableCell>
-              <TableCell>{row.avgStepsCompleted}</TableCell>
-            </TableRow>
-            {expanded.has(row.workflowId)
-              ? row.cases.map((c) => (
-                  <TableRow key={c.id} className="bg-muted/30">
-                    <TableCell />
-                    <TableCell colSpan={2} className="text-sm">
-                      {c.name ?? c.id.slice(0, 8)}
-                    </TableCell>
-                    <TableCell>{c.status}</TableCell>
-                    <TableCell>
-                      {c.stepsCompleted}/{c.totalSteps} steps
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {c.startedBy} · {formatSubmissionDate(c.createdAt)}
-                    </TableCell>
-                  </TableRow>
-                ))
-              : null}
-          </Fragment>
-        ))}
-      </TableBody>
-    </Table>
   );
 }

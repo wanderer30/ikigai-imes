@@ -6,10 +6,8 @@ import {
   getFormActivityReport,
   getSubmissionsSummary,
   getUserActivityReport,
-  getWorkflowCaseReport,
   submissionsSummaryToCsv,
   userActivityToCsv,
-  workflowCaseToCsv,
 } from "@/lib/services/reports.service";
 import {
   reportFiltersSchema,
@@ -59,10 +57,6 @@ export async function generateReportAction(
         const data = await getUserActivityReport(parsed);
         return { success: true as const, data };
       }
-      case "workflow-case": {
-        const data = await getWorkflowCaseReport(parsed);
-        return { success: true as const, data };
-      }
       default:
         return { success: false as const, error: "Unknown report type" };
     }
@@ -98,9 +92,6 @@ export async function exportReportCsvAction(
         break;
       case "user-activity":
         csv = userActivityToCsv((await getUserActivityReport(parsed)).rows);
-        break;
-      case "workflow-case":
-        csv = workflowCaseToCsv((await getWorkflowCaseReport(parsed)).rows);
         break;
       default:
         return { success: false as const, error: "Unknown report type" };

@@ -8,10 +8,8 @@ import {
   Building2,
   ClipboardList,
   ClipboardPen,
-  GitBranch,
   LayoutDashboard,
   LogOut,
-  PlayCircle,
   ScrollText,
   Settings2,
   Users,
@@ -46,13 +44,6 @@ const allNavItems: NavItemConfig[] = [
     activePatterns: [/^\/forms$/, /^\/forms\/[^/]+\/fill/],
   },
   {
-    label: "Start Workflow",
-    href: "/run",
-    icon: PlayCircle,
-    roles: [UserRole.ADMIN, UserRole.STANDARD_USER],
-    activePatterns: [/^\/run/],
-  },
-  {
     label: "Records",
     href: "/records",
     icon: ClipboardList,
@@ -65,18 +56,11 @@ const allNavItems: NavItemConfig[] = [
     icon: Settings2,
     roles: [UserRole.ADMIN],
     activePatterns: [
-      /^\/forms\/manage/,
       /^\/forms\/new/,
+      /^\/forms\/[^/]+$/,
       /^\/forms\/[^/]+\/records/,
-      /^\/forms\/(?!manage)[^/]+$/,
+      /^\/forms\/manage/,
     ],
-  },
-  {
-    label: "Process Flow",
-    href: "/workflows",
-    icon: GitBranch,
-    roles: [UserRole.ADMIN],
-    activePatterns: [/^\/workflows/],
   },
   {
     label: "Users",
@@ -255,10 +239,6 @@ export function SidebarNav({
 
 export function getPageTitle(pathname: string): string {
   if (pathname === "/dashboard") return "Dashboard";
-  if (pathname === "/run") return "Start Workflow";
-  if (pathname.startsWith("/run/")) return "Workflow Run";
-  if (pathname === "/workflows") return "Process Flow";
-  if (pathname.startsWith("/workflows/")) return "Workflow Editor";
   if (pathname === "/forms") return "Fill Forms";
   if (pathname === "/forms/manage") return "Manage Forms";
   if (pathname === "/forms/new") return "New Form";

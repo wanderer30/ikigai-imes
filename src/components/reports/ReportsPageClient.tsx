@@ -11,7 +11,6 @@ import type {
   FormActivityResult,
   SubmissionsSummaryResult,
   UserActivityResult,
-  WorkflowCaseResult,
 } from "@/lib/services/reports.service";
 import type { ReportType } from "@/lib/validation/reports.schema";
 import { AppHeader, DataPanel } from "@/components/layout/app-header";
@@ -30,8 +29,7 @@ type UserOption = { id: string; fullName: string };
 type ReportData =
   | { type: "submissions-summary"; data: SubmissionsSummaryResult }
   | { type: "form-activity"; data: FormActivityResult }
-  | { type: "user-activity"; data: UserActivityResult }
-  | { type: "workflow-case"; data: WorkflowCaseResult };
+  | { type: "user-activity"; data: UserActivityResult };
 
 type ReportsPageClientProps = {
   forms: FormOption[];
@@ -98,9 +96,7 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
       ? "Submissions Summary"
       : reportType === "form-activity"
         ? "Form Activity Report"
-        : reportType === "user-activity"
-          ? "User Activity Report"
-          : "Workflow / Case Report";
+        : "User Activity Report";
 
   return (
     <div className="space-y-6">
@@ -146,7 +142,7 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
             </p>
           </div>
 
-          {chartData.length > 0 && report.type !== "workflow-case" ? (
+          {chartData.length > 0 ? (
             <DataPanel>
               <ReportChart
                 reportType={report.type}
@@ -167,7 +163,6 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
               }
               formActivity={report.type === "form-activity" ? report.data : undefined}
               userActivity={report.type === "user-activity" ? report.data : undefined}
-              workflowCase={report.type === "workflow-case" ? report.data : undefined}
             />
           </DataPanel>
         </div>

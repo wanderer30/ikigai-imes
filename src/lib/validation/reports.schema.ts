@@ -5,7 +5,6 @@ export const REPORT_TYPES = [
   "submissions-summary",
   "form-activity",
   "user-activity",
-  "workflow-case",
 ] as const;
 
 export type ReportType = (typeof REPORT_TYPES)[number];
