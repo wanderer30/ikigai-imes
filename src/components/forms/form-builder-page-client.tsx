@@ -23,6 +23,7 @@ import { FileText } from "lucide-react";
 type FormBuilderPageClientProps = {
   formId: string;
   formStatus: FormStatus;
+  hasUnpublishedDraft: boolean;
   initialData: {
     name: string;
     description: string | null;
@@ -42,6 +43,7 @@ function FormStatusBadge({ status }: { status: FormStatus }) {
 export function FormBuilderPageClient({
   formId,
   formStatus,
+  hasUnpublishedDraft,
   initialData,
   hasPublishedVersion,
   draftHasSubmissions,
@@ -60,7 +62,7 @@ export function FormBuilderPageClient({
       description: initialData.description,
       sections: initialData.sections,
     });
-  }, [initialData, loadFromForm]);
+  }, [formId, initialData, loadFromForm]);
 
   async function handleSave() {
     setSaving(true);
@@ -100,6 +102,12 @@ export function FormBuilderPageClient({
   }
 
   const canEditDraft = !draftHasSubmissions;
+  const canEditBuilder =
+    canEditDraft && (formStatus === FormStatus.DRAFT || hasUnpublishedDraft);
+  const builderFormStatus =
+    hasUnpublishedDraft || formStatus === FormStatus.DRAFT
+      ? FormStatus.DRAFT
+      : formStatus;
 
   return (
     <>
@@ -109,11 +117,17 @@ export function FormBuilderPageClient({
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              disabled={!canEditDraft || formStatus === FormStatus.PUBLISHED}
+              disabled={!canEditBuilder}
               className="max-w-md border-none bg-transparent text-xl font-semibold shadow-none focus-visible:ring-0 dark:bg-transparent"
               placeholder="Form name"
             />
-            <FormStatusBadge status={formStatus} />
+            <FormStatusBadge
+              status={
+                hasUnpublishedDraft && formStatus === FormStatus.PUBLISHED
+                  ? FormStatus.DRAFT
+                  : formStatus
+              }
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {formStatus === FormStatus.PUBLISHED && getDedicatedFillPath(initialData.name, formId) ? (
@@ -126,7 +140,7 @@ export function FormBuilderPageClient({
                 Fill Out
               </ButtonLink>
             ) : null}
-            {canEditDraft ? (
+            {canEditBuilder ? (
               <>
                 <Button variant="outline" onClick={handleSave} disabled={saving}>
                   {saving ? "Saving..." : "Save Draft"}
@@ -155,8 +169,8 @@ export function FormBuilderPageClient({
           Add fields below. Use quick-add buttons or &quot;Add field&quot; at the bottom of the list.
         </p>
         <FormBuilderClient
-          readOnly={!canEditDraft}
-          formStatus={canEditDraft ? formStatus : FormStatus.PUBLISHED}
+          readOnly={!canEditBuilder}
+          formStatus={builderFormStatus}
         />
       </PageContent>
     </>

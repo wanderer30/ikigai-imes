@@ -8,6 +8,10 @@ import {
   type UpdateFormInput,
 } from "@/lib/validation/form.schema";
 import { groupVersionIntoSections } from "@/lib/services/form-sections";
+import {
+  getFormTemplateById,
+  templateToFormSections,
+} from "@/lib/templates/form-templates";
 
 const versionInclude = {
   sections: { orderBy: { order: "asc" as const } },
@@ -225,7 +229,7 @@ export async function publishForm(formId: string, userId: string) {
         orderBy: { versionNumber: "desc" },
         take: 1,
         include: {
-          fields: true,
+          ...versionInclude,
           _count: { select: { submissions: true } },
         },
       },
@@ -243,6 +247,10 @@ export async function publishForm(formId: string, userId: string) {
     throw new Error("Latest version is already published");
   }
 
+  const sectionsToCopy = stripSectionIdsForCopy(
+    groupVersionIntoSections(draftVersion),
+  );
+
   await db.$transaction(async (tx) => {
     await tx.formVersion.update({
       where: { id: draftVersion.id },
@@ -254,16 +262,141 @@ export async function publishForm(formId: string, userId: string) {
       data: { status: FormStatus.PUBLISHED, updatedAt: new Date() },
     });
 
-    await tx.formVersion.create({
+    const newVersion = await tx.formVersion.create({
       data: {
         formId,
         versionNumber: draftVersion.versionNumber + 1,
       },
     });
+
+    await persistSectionsAndFields(tx, newVersion.id, sectionsToCopy);
   });
 
   void userId;
   return getFormById(formId);
+}
+
+export type PublishedFormTemplate = {
+  id: string;
+  name: string;
+  sectionCount: number;
+  fieldCount: number;
+};
+
+export async function listPublishedFormsForTemplates(): Promise<PublishedFormTemplate[]> {
+  const forms = await db.form.findMany({
+    where: { status: FormStatus.PUBLISHED },
+    orderBy: { name: "asc" },
+    include: {
+      versions: {
+        where: { publishedAt: { not: null } },
+        orderBy: { versionNumber: "desc" },
+        take: 1,
+        include: versionInclude,
+      },
+    },
+  });
+
+  return forms
+    .filter((form) => form.versions.length > 0)
+    .map((form) => {
+      const version = form.versions[0];
+      const grouped = groupVersionIntoSections(version);
+      return {
+        id: form.id,
+        name: form.name,
+        sectionCount: grouped.length,
+        fieldCount: version.fields.length,
+      };
+    });
+}
+
+function stripSectionIdsForCopy(sections: FormSectionInput[]): FormSectionInput[] {
+  return sections.map((section, sectionIdx) => ({
+    title: section.title,
+    order: sectionIdx,
+    columns: section.columns,
+    fields: section.fields.map((field, fieldIdx) => ({
+      label: field.label,
+      fieldType: field.fieldType,
+      order: fieldIdx,
+      isRequired: field.isRequired,
+      columnSpan: field.columnSpan,
+      options: field.options.map((opt, idx) => ({
+        value: opt.value,
+        label: opt.label,
+        order: opt.order ?? idx,
+      })),
+      validation: field.validation
+        ? {
+            minValue: field.validation.minValue ?? null,
+            maxValue: field.validation.maxValue ?? null,
+            regexPattern: field.validation.regexPattern ?? null,
+            errorMessage: field.validation.errorMessage ?? null,
+          }
+        : null,
+    })),
+  }));
+}
+
+export async function createFormFromTemplate(
+  userId: string,
+  options: {
+    templateId?: string;
+    sourceFormId?: string;
+    formName?: string;
+  },
+): Promise<{ formId: string }> {
+  let formName: string;
+  let sections: FormSectionInput[];
+
+  if (options.sourceFormId) {
+    const published = await getPublishedFormVersion(options.sourceFormId);
+    if (!published) {
+      throw new Error("Published form not found");
+    }
+
+    formName = options.formName ?? `Copy of ${published.form.name}`;
+    sections = stripSectionIdsForCopy(groupVersionIntoSections(published.version));
+  } else {
+    const template = getFormTemplateById(options.templateId ?? "blank");
+    if (!template) {
+      throw new Error("Template not found");
+    }
+
+    formName = options.formName ?? template.name;
+    sections = templateToFormSections(template);
+  }
+
+  const form = await db.form.create({
+    data: {
+      name: formName,
+      description: null,
+      createdBy: userId,
+      status: FormStatus.DRAFT,
+      versions: {
+        create: {
+          versionNumber: 1,
+        },
+      },
+    },
+    include: {
+      versions: true,
+    },
+  });
+
+  const draftVersion = form.versions[0];
+  if (!draftVersion) {
+    throw new Error("Failed to create form version");
+  }
+
+  if (sections.length > 0) {
+    await db.$transaction(async (tx) => {
+      await persistSectionsAndFields(tx, draftVersion.id, sections);
+    });
+  }
+
+  return { formId: form.id };
 }
 
 export async function deleteForm(formId: string) {

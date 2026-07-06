@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { UserRole } from "@prisma/client";
+import { FormStatus, UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
 import { getFormById } from "@/lib/services/form.service";
 import { groupVersionIntoSections } from "@/lib/services/form-sections";
@@ -8,6 +8,8 @@ import { FormBuilderPageClient } from "@/components/forms/form-builder-page-clie
 type PageProps = {
   params: Promise<{ formId: string }>;
 };
+
+export const dynamic = "force-dynamic";
 
 export default async function FormBuilderPage({ params }: PageProps) {
   const session = await requireAuth();
@@ -21,6 +23,9 @@ export default async function FormBuilderPage({ params }: PageProps) {
 
   const draftVersion =
     form.versions.find((v) => !v.publishedAt) ?? form.versions[0];
+  const hasUnpublishedDraft = Boolean(
+    draftVersion && draftVersion.publishedAt === null,
+  );
 
   const sections = draftVersion ? groupVersionIntoSections(draftVersion) : [];
 
@@ -28,6 +33,7 @@ export default async function FormBuilderPage({ params }: PageProps) {
     <FormBuilderPageClient
       formId={form.id}
       formStatus={form.status}
+      hasUnpublishedDraft={hasUnpublishedDraft}
       hasPublishedVersion={form.versions.some((v) => v.publishedAt !== null)}
       draftHasSubmissions={(draftVersion?._count.submissions ?? 0) > 0}
       initialData={{
