@@ -20,7 +20,12 @@ type WorkflowCard = {
   lastRunAt: Date | null;
 };
 
-export function RunWorkflowsClient({ workflows }: { workflows: WorkflowCard[] }) {
+type RunWorkflowsClientProps = {
+  workflows: WorkflowCard[];
+  isAdmin?: boolean;
+};
+
+export function RunWorkflowsClient({ workflows, isAdmin }: RunWorkflowsClientProps) {
   const router = useRouter();
   const [starting, setStarting] = useState<string | null>(null);
 
@@ -37,8 +42,21 @@ export function RunWorkflowsClient({ workflows }: { workflows: WorkflowCard[] })
 
   if (workflows.length === 0) {
     return (
-      <div className="py-16 text-center text-sm text-muted-foreground">
-        No active workflows available.
+      <div className="flex flex-col items-center gap-4 py-16 text-center">
+        <PlayCircle className="size-12 text-muted-foreground/40" />
+        <div className="max-w-md space-y-2">
+          <p className="font-medium text-foreground">No workflows to start yet</p>
+          <p className="text-sm text-muted-foreground">
+            {isAdmin
+              ? "Create a process flow, add form steps, then return here to start a job."
+              : "An admin needs to set up and activate a process flow before you can start a job here."}
+          </p>
+        </div>
+        {isAdmin ? (
+          <ButtonLink href="/workflows" size="sm">
+            Go to Process Flow
+          </ButtonLink>
+        ) : null}
       </div>
     );
   }
@@ -64,10 +82,18 @@ export function RunWorkflowsClient({ workflows }: { workflows: WorkflowCard[] })
             </div>
           </div>
           <p className="mb-4 text-xs text-muted-foreground">
-            {wf.processCount} step{wf.processCount === 1 ? "" : "s"}
-            {wf.lastRunAt
-              ? ` · Last run: ${formatSubmissionDate(wf.lastRunAt)}`
-              : ""}
+            {wf.processCount === 0 ? (
+              <span className="text-amber-600 dark:text-amber-400">
+                No steps configured yet
+              </span>
+            ) : (
+              <>
+                {wf.processCount} step{wf.processCount === 1 ? "" : "s"}
+                {wf.lastRunAt
+                  ? ` · Last run: ${formatSubmissionDate(wf.lastRunAt)}`
+                  : ""}
+              </>
+            )}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

@@ -1,9 +1,14 @@
 import { MOLDING_TALLY_SHEET_NAME, getMoldingFillPath } from "./molding-tally-sheet";
+import {
+  MANAGEMENT_BOARD_FORM_NAME,
+  MANAGEMENT_BOARD_FILL_PATH,
+} from "./management-board";
 import { PMCR_FORM_NAME, getPMCRFillPath } from "./parts-manufacturing-control-record";
 
 export function getDedicatedFillPath(formName: string, formId: string): string | null {
   if (formName === MOLDING_TALLY_SHEET_NAME) return getMoldingFillPath(formId);
   if (formName === PMCR_FORM_NAME) return getPMCRFillPath(formId);
+  if (formName === MANAGEMENT_BOARD_FORM_NAME) return MANAGEMENT_BOARD_FILL_PATH(formId);
   return null;
 }
 

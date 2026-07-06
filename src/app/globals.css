@@ -256,6 +256,10 @@
     color: black !important;
   }
 
+  .report-print {
+    max-width: 100% !important;
+  }
+
   .papyrus-paper.submission-detail-print,
   .submission-detail-print .text-muted-foreground {
     color: #64748b !important;

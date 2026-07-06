@@ -13,7 +13,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma migrate dev && tsx prisma/seed.ts",
     "seed:molding": "tsx prisma/seeds/molding-tally-sheet.ts",
-    "seed:pmcr": "tsx prisma/seeds/parts-manufacturing-control-record.ts"
+    "seed:pmcr": "tsx prisma/seeds/parts-manufacturing-control-record.ts",
+    "seed:mgmt-board": "tsx prisma/seeds/management-board.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
