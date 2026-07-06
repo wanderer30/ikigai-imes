@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, Eye, EyeOff, Paperclip } from "lucide-react";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth.schema";
+import { logLoginAction } from "@/lib/actions/auth.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -48,6 +49,7 @@ export function LoginForm() {
       return;
     }
 
+    await logLoginAction();
     router.push(callbackUrl);
     router.refresh();
   }

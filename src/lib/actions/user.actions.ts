@@ -1,19 +1,34 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin, requireAuth } from "@/lib/session";
+import { UserStatus } from "@prisma/client";
+import { getActorFromSession } from "@/lib/audit-helpers";
+import { AuditAction } from "@/lib/constants/audit-actions";
+import { logEvent } from "@/lib/services/audit.service";
 import {
   createUser,
+  getUserById,
   toggleUserStatus,
   updateUser,
 } from "@/lib/services/user.service";
+import { requireAdmin } from "@/lib/session";
 import type { CreateUserInput, UpdateUserInput } from "@/lib/validation/user.schema";
 
 export async function createUserAction(input: CreateUserInput) {
-  await requireAdmin();
+  const session = await requireAdmin();
   try {
     const user = await createUser(input);
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action: AuditAction.USER_CREATED,
+      entityType: "User",
+      entityId: user.id,
+      entityName: user.fullName,
+      ...actor,
+      details: { username: user.username, role: user.role },
+    });
     revalidatePath("/users");
+    revalidatePath("/audit-log");
     return { success: true, data: user };
   } catch (error) {
     return {
@@ -24,10 +39,43 @@ export async function createUserAction(input: CreateUserInput) {
 }
 
 export async function updateUserAction(id: string, input: UpdateUserInput) {
-  await requireAdmin();
+  const session = await requireAdmin();
   try {
+    const before = await getUserById(id);
     const user = await updateUser(id, input);
+    const actor = getActorFromSession(session);
+
+    const changedFields: string[] = [];
+    if (before) {
+      if (before.fullName !== user.fullName) changedFields.push("fullName");
+      if (before.username !== user.username) changedFields.push("username");
+      if (before.role !== user.role) changedFields.push("role");
+      if (before.status !== user.status) changedFields.push("status");
+    }
+
+    if (changedFields.length > 0) {
+      await logEvent({
+        action: AuditAction.USER_UPDATED,
+        entityType: "User",
+        entityId: user.id,
+        entityName: user.fullName,
+        ...actor,
+        details: { changedFields },
+      });
+    }
+
+    if (input.password) {
+      await logEvent({
+        action: AuditAction.USER_PASSWORD_CHANGED,
+        entityType: "User",
+        entityId: user.id,
+        entityName: user.fullName,
+        ...actor,
+      });
+    }
+
     revalidatePath("/users");
+    revalidatePath("/audit-log");
     return { success: true, data: user };
   } catch (error) {
     return {
@@ -38,10 +86,22 @@ export async function updateUserAction(id: string, input: UpdateUserInput) {
 }
 
 export async function toggleUserStatusAction(id: string) {
-  await requireAdmin();
+  const session = await requireAdmin();
   try {
     const user = await toggleUserStatus(id);
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action:
+        user.status === UserStatus.ACTIVE
+          ? AuditAction.USER_ACTIVATED
+          : AuditAction.USER_DEACTIVATED,
+      entityType: "User",
+      entityId: user.id,
+      entityName: user.fullName,
+      ...actor,
+    });
     revalidatePath("/users");
+    revalidatePath("/audit-log");
     return { success: true, data: user };
   } catch (error) {
     return {
@@ -49,9 +109,4 @@ export async function toggleUserStatusAction(id: string) {
       error: error instanceof Error ? error.message : "Failed to update status",
     };
   }
-}
-
-export async function getCurrentUserId() {
-  const session = await requireAuth();
-  return session.user.id;
 }

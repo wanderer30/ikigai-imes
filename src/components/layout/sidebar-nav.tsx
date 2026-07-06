@@ -80,11 +80,10 @@ const allNavItems: NavItemConfig[] = [
   },
   {
     label: "Audit Log",
+    href: "/audit-log",
     icon: ScrollText,
     roles: [UserRole.ADMIN],
-    activePatterns: [],
-    disabled: true,
-    comingSoon: true,
+    activePatterns: [/^\/audit-log/],
   },
   {
     label: "Reports",
@@ -226,7 +225,7 @@ export function SidebarNav({
           </div>
           {!collapsed ? (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-white/90">{userName}</p>
+              <p className="truncate text-xs font-medium text-white/90">{userName}</p>
               <span className="mt-0.5 inline-flex items-center rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-white/60">
                 {userRoleLabels[userRole]}
               </span>
@@ -259,6 +258,7 @@ export function getPageTitle(pathname: string): string {
   if (pathname.match(/^\/records\/[^/]+\/edit/)) return "Edit Submission";
   if (pathname.match(/^\/records\/[^/]+/)) return "Submission Detail";
   if (pathname === "/users") return "Users";
+  if (pathname === "/audit-log") return "Audit Log";
   if (pathname === "/settings") return "Settings";
   if (pathname.match(/^\/forms\/[^/]+\/records/)) return "Records";
   if (pathname.match(/^\/forms\/[^/]+\/fill/)) return "Fill Form";

@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { SubmissionStatus, UserRole } from "@prisma/client";
-import { requireAuth } from "@/lib/session";
+import { getActorFromSession } from "@/lib/audit-helpers";
+import { AuditAction } from "@/lib/constants/audit-actions";
+import { db } from "@/lib/db";
+import { logEvent } from "@/lib/services/audit.service";
 import {
   createSubmission,
   getSubmissionDetail,
@@ -13,18 +16,46 @@ import {
   updateSubmissionStatus,
   updateSubmissionValues,
 } from "@/lib/services/submission.service";
+import { requireAuth } from "@/lib/session";
 import type {
   CreateSubmissionInput,
   SubmissionFiltersInput,
   UpdateSubmissionInput,
 } from "@/lib/validation/submission.schema";
 
+async function getSubmissionFormName(formVersionId: string) {
+  const version = await db.formVersion.findUnique({
+    where: { id: formVersionId },
+    include: { form: { select: { name: true } } },
+  });
+  return version?.form.name;
+}
+
+async function getSubmissionContext(submissionId: string) {
+  return db.formSubmission.findUnique({
+    where: { id: submissionId },
+    include: {
+      formVersion: { include: { form: { select: { name: true } } } },
+    },
+  });
+}
+
 export async function createSubmissionAction(input: CreateSubmissionInput) {
   const session = await requireAuth();
   try {
+    const formName = await getSubmissionFormName(input.formVersionId);
     const submission = await createSubmission(input, session.user.id);
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action: AuditAction.SUBMISSION_CREATED,
+      entityType: "Submission",
+      entityId: submission.id,
+      entityName: formName,
+      ...actor,
+    });
     revalidatePath("/forms");
     revalidatePath("/records");
+    revalidatePath("/dashboard");
     return { success: true, data: submission };
   } catch (error) {
     return {
@@ -73,14 +104,29 @@ export async function updateSubmissionStatusAction(
 ) {
   const session = await requireAuth();
   try {
+    const before = await getSubmissionContext(submissionId);
     await updateSubmissionStatus(
       submissionId,
       status,
       session.user.id,
       session.user.role,
     );
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action: AuditAction.SUBMISSION_STATUS_CHANGED,
+      entityType: "Submission",
+      entityId: submissionId,
+      entityName: before?.formVersion.form.name,
+      ...actor,
+      details: {
+        oldStatus: before?.status,
+        newStatus: status,
+      },
+    });
     revalidatePath("/records");
     revalidatePath(`/records/${submissionId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/audit-log");
     return { success: true };
   } catch (error) {
     return {
@@ -96,6 +142,7 @@ export async function updateSubmissionValuesAction(
 ) {
   const session = await requireAuth();
   try {
+    const before = await getSubmissionContext(submissionId);
     await updateSubmissionValues(
       submissionId,
       values,
@@ -103,9 +150,18 @@ export async function updateSubmissionValuesAction(
       session.user.id,
       session.user.role,
     );
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action: AuditAction.SUBMISSION_UPDATED,
+      entityType: "Submission",
+      entityId: submissionId,
+      entityName: before?.formVersion.form.name,
+      ...actor,
+    });
     revalidatePath("/records");
     revalidatePath(`/records/${submissionId}`);
     revalidatePath(`/records/${submissionId}/edit`);
+    revalidatePath("/audit-log");
     return { success: true };
   } catch (error) {
     return {
@@ -152,17 +208,41 @@ export async function updateSubmissionAction(
 ) {
   const session = await requireAuth();
   try {
+    const before = await getSubmissionContext(submissionId);
     const submission = await updateSubmission(
       submissionId,
       input,
       session.user.id,
       session.user.role,
     );
+    const actor = getActorFromSession(session);
+    const formName = before?.formVersion.form.name;
+
+    if (before && input.status !== before.status) {
+      await logEvent({
+        action: AuditAction.SUBMISSION_STATUS_CHANGED,
+        entityType: "Submission",
+        entityId: submissionId,
+        entityName: formName,
+        ...actor,
+        details: { oldStatus: before.status, newStatus: input.status },
+      });
+    } else {
+      await logEvent({
+        action: AuditAction.SUBMISSION_UPDATED,
+        entityType: "Submission",
+        entityId: submissionId,
+        entityName: formName,
+        ...actor,
+      });
+    }
+
     revalidatePath("/records");
     revalidatePath(`/records/${submissionId}`);
     revalidatePath(`/records/${submissionId}/edit`);
     revalidatePath(`/forms/${formId}/records`);
     revalidatePath(`/submissions/${submissionId}/edit`);
+    revalidatePath("/audit-log");
     return { success: true, data: submission };
   } catch (error) {
     return {

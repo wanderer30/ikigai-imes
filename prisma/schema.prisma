@@ -59,6 +59,7 @@ model User {
   createdForms        Form[]            @relation("FormCreatedBy")
   createdSubmissions  FormSubmission[]  @relation("SubmissionCreatedBy")
   updatedSubmissions  FormSubmission[]  @relation("SubmissionUpdatedBy")
+  auditLogs           AuditLog[]
 }
 
 model Form {
@@ -193,4 +194,26 @@ model SubmissionValue {
   @@unique([submissionId, fieldId])
   @@index([submissionId])
   @@index([fieldId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  entityType String
+  entityId   String
+  entityName String?
+  actorId    String
+  actorName  String
+  actorRole  String
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([action])
+  @@index([entityType])
+  @@index([entityId])
+  @@index([actorId])
+  @@index([createdAt])
 }

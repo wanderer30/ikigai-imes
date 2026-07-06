@@ -144,7 +144,7 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
               <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                 {getInitials(userName)}
               </div>
-              <span className="max-w-[140px] truncate text-sm text-foreground/80 dark:text-muted-foreground">
+              <span className="text-sm whitespace-nowrap text-foreground/80 dark:text-muted-foreground">
                 {userName}
               </span>
             </div>
