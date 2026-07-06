@@ -4,10 +4,10 @@ import {
   getUserDashboardStats,
 } from "@/lib/services/dashboard.service";
 import { requireAuth } from "@/lib/session";
-import { getTimeGreeting } from "@/lib/utils/greeting";
 import { formatSubmissionDate } from "@/lib/utils/dates";
 import { PageContent } from "@/components/layout/app-header";
 import { AdminDashboard } from "@/components/dashboard/AdminDashboard";
+import { DashboardGreeting } from "@/components/dashboard/DashboardGreeting";
 import { UserDashboard } from "@/components/dashboard/UserDashboard";
 
 export default async function DashboardPage() {
@@ -22,9 +22,7 @@ export default async function DashboardPage() {
   return (
     <PageContent>
       <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-lg text-foreground">
-          {getTimeGreeting()}, {userName} 👋
-        </p>
+        <DashboardGreeting userName={userName} />
         {isAdmin ? (
           <p className="text-xs text-muted-foreground">
             Last updated:{" "}
