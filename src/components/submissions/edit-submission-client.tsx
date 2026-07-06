@@ -5,11 +5,17 @@ import { useRouter } from "next/navigation";
 import { SubmissionStatus } from "@prisma/client";
 import { toast } from "sonner";
 import { updateSubmissionAction } from "@/lib/actions/submission.actions";
-import { submissionStatusLabels } from "@/lib/constants";
 import { submissionValuesToFormValues } from "@/lib/services/dynamic-form.schema";
 import type { FormSectionWithFields } from "@/lib/services/form-sections";
 import { DynamicFormRenderer } from "@/components/forms/dynamic-form-renderer";
-import { AppHeader, PageCard, PageContent } from "@/components/layout/app-header";
+import {
+  BackLink,
+  AppHeader,
+  PageCard,
+  PageContent,
+} from "@/components/layout/app-header";
+import { SubmissionStatusBadge } from "@/components/records/SubmissionStatusBadge";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -18,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { submissionStatusLabels } from "@/lib/constants";
 
 type EditSubmissionClientProps = {
   submissionId: string;
@@ -26,6 +33,8 @@ type EditSubmissionClientProps = {
   initialStatus: SubmissionStatus;
   sections: FormSectionWithFields[];
   values: { fieldId: string; value: string }[];
+  isAdmin: boolean;
+  backHref: string;
 };
 
 export function EditSubmissionClient({
@@ -34,6 +43,8 @@ export function EditSubmissionClient({
   initialStatus,
   sections,
   values,
+  isAdmin,
+  backHref,
 }: EditSubmissionClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
@@ -62,7 +73,7 @@ export function EditSubmissionClient({
     formValues: { fieldId: string; value: string | number | boolean | null }[],
   ) {
     const result = await updateSubmissionAction(submissionId, formId, {
-      status,
+      status: isAdmin ? status : initialStatus,
       values: formValues,
     });
 
@@ -72,37 +83,51 @@ export function EditSubmissionClient({
     }
 
     toast.success("Record updated");
-    router.push(`/forms/${formId}/records`);
+    router.push(backHref);
   }
 
   return (
     <PageContent>
-      <AppHeader description="Update submission values and status" />
+      <BackLink href={backHref}>Back</BackLink>
+      <AppHeader description="Update submission values" />
       <PageCard className="mx-auto max-w-5xl">
         <div className="space-y-6">
-          <div className="space-y-2">
-            <Label>Status</Label>
-            <Select
-              value={status}
-              onValueChange={(val) => setStatus(val as SubmissionStatus)}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(submissionStatusLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-3">
+            <SubmissionStatusBadge status={initialStatus} />
+            {initialStatus === SubmissionStatus.NEEDS_REVISION ? (
+              <p className="text-sm text-orange-700 dark:text-orange-400">
+                This form was returned for revision. Please update and resubmit.
+              </p>
+            ) : null}
           </div>
+
+          {isAdmin ? (
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select
+                value={status}
+                onValueChange={(val) => setStatus(val as SubmissionStatus)}
+              >
+                <SelectTrigger className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(submissionStatusLabels).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
           <DynamicFormRenderer
             sections={sections}
             defaultValues={submissionValuesToFormValues(flatFields, values)}
             onSubmit={handleSubmit}
             submitLabel="Save Changes"
+            onCancel={() => router.push(backHref)}
           />
         </div>
       </PageCard>

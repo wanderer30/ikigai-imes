@@ -56,6 +56,7 @@ type DynamicFormRendererProps = {
   defaultValues?: DynamicFormValues;
   onSubmit: (values: { fieldId: string; value: string | number | boolean | null }[]) => Promise<void>;
   submitLabel?: string;
+  onCancel?: () => void;
 };
 
 function fieldInputToRenderer(field: FormSectionWithFields["fields"][number]): RendererField {
@@ -114,6 +115,7 @@ export function DynamicFormRenderer({
   defaultValues,
   onSubmit,
   submitLabel = "Submit",
+  onCancel,
 }: DynamicFormRendererProps) {
   const resolved = resolveSections(sectionsProp, fields);
   const flatFields = resolved.flatMap((r) => r.rendererFields);
@@ -300,9 +302,14 @@ export function DynamicFormRenderer({
             </div>
           </div>
         ))}
-        <Button type="submit">
-          {submitLabel}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit">{submitLabel}</Button>
+          {onCancel ? (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Cancel
+            </Button>
+          ) : null}
+        </div>
       </form>
     </Form>
   );

@@ -4,9 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import {
+  BarChart2,
   Building2,
+  ClipboardList,
   ClipboardPen,
+  GitBranch,
   LogOut,
+  ScrollText,
   Settings2,
   Users,
 } from "lucide-react";
@@ -16,10 +20,12 @@ import { signOutAction } from "@/lib/actions/auth.actions";
 
 type NavItemConfig = {
   label: string;
-  href: string;
+  href?: string;
   icon: React.ComponentType<{ className?: string }>;
   roles: UserRole[];
   activePatterns: RegExp[];
+  disabled?: boolean;
+  comingSoon?: boolean;
 };
 
 const allNavItems: NavItemConfig[] = [
@@ -31,6 +37,13 @@ const allNavItems: NavItemConfig[] = [
     activePatterns: [/^\/forms$/, /^\/forms\/[^/]+\/fill/],
   },
   {
+    label: "Records",
+    href: "/records",
+    icon: ClipboardList,
+    roles: [UserRole.ADMIN, UserRole.STANDARD_USER],
+    activePatterns: [/^\/records/],
+  },
+  {
     label: "Manage Forms",
     href: "/forms/manage",
     icon: Settings2,
@@ -40,8 +53,15 @@ const allNavItems: NavItemConfig[] = [
       /^\/forms\/new/,
       /^\/forms\/[^/]+\/records/,
       /^\/forms\/(?!manage)[^/]+$/,
-      /^\/submissions\//,
     ],
+  },
+  {
+    label: "Process Flow",
+    icon: GitBranch,
+    roles: [UserRole.ADMIN],
+    activePatterns: [],
+    disabled: true,
+    comingSoon: true,
   },
   {
     label: "Users",
@@ -49,6 +69,22 @@ const allNavItems: NavItemConfig[] = [
     icon: Users,
     roles: [UserRole.ADMIN],
     activePatterns: [/^\/users/],
+  },
+  {
+    label: "Audit Log",
+    icon: ScrollText,
+    roles: [UserRole.ADMIN],
+    activePatterns: [],
+    disabled: true,
+    comingSoon: true,
+  },
+  {
+    label: "Reports",
+    icon: BarChart2,
+    roles: [UserRole.ADMIN],
+    activePatterns: [],
+    disabled: true,
+    comingSoon: true,
   },
 ];
 
@@ -83,9 +119,11 @@ export function SidebarNav({
   const pathname = usePathname();
   const navItems = allNavItems.filter((item) => item.roles.includes(userRole));
 
+  const fillFormsIndex = navItems.findIndex((item) => item.label === "Fill Forms");
+  const manageFormsIndex = navItems.findIndex((item) => item.label === "Manage Forms");
+
   return (
     <div className={cn("flex h-full flex-col text-white", className)}>
-      {/* Brand — h-14 matches topbar */}
       <div
         className={cn(
           "flex h-14 shrink-0 items-center border-b border-white/10",
@@ -110,31 +148,56 @@ export function SidebarNav({
 
       <nav className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2" : "px-3")}>
         <div className="space-y-1">
-          {navItems.map((item) => {
+          {navItems.map((item, index) => {
             const Icon = item.icon;
-            const active = isNavItemActive(pathname, item);
+            const active = !item.disabled && isNavItemActive(pathname, item);
+            const showDividerAfter =
+              index === fillFormsIndex && manageFormsIndex > fillFormsIndex;
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                title={collapsed ? item.label : undefined}
-                className={cn(
-                  "flex items-center rounded-md text-sm transition-colors duration-150",
-                  collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5",
-                  active
-                    ? "bg-white/15 font-medium text-white"
-                    : "text-white/75 hover:bg-white/10 hover:text-white",
-                )}
-              >
+            const itemClass = cn(
+              "flex items-center rounded-md text-sm transition-colors duration-150",
+              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5",
+              item.disabled
+                ? "cursor-not-allowed text-white/35"
+                : active
+                  ? "bg-white/15 font-medium text-white"
+                  : "text-white/75 hover:bg-white/10 hover:text-white",
+            );
+
+            const content = (
+              <>
                 <Icon className="size-4 shrink-0" />
                 {collapsed ? (
                   <span className="sr-only">{item.label}</span>
                 ) : (
                   item.label
                 )}
-              </Link>
+              </>
+            );
+
+            return (
+              <div key={item.label}>
+                {item.disabled || !item.href ? (
+                  <span
+                    title={item.comingSoon ? "Coming Soon" : item.label}
+                    className={itemClass}
+                  >
+                    {content}
+                  </span>
+                ) : (
+                  <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    title={collapsed ? item.label : undefined}
+                    className={itemClass}
+                  >
+                    {content}
+                  </Link>
+                )}
+                {showDividerAfter ? (
+                  <div className="my-2 border-t border-white/10" aria-hidden />
+                ) : null}
+              </div>
             );
           })}
         </div>
@@ -183,6 +246,9 @@ export function getPageTitle(pathname: string): string {
   if (pathname === "/forms/new") return "New Form";
   if (pathname.startsWith("/forms/new/simple")) return "Simple Form Wizard";
   if (pathname.startsWith("/forms/new/advanced")) return "Advanced Form Builder";
+  if (pathname === "/records") return "Records";
+  if (pathname.match(/^\/records\/[^/]+\/edit/)) return "Edit Submission";
+  if (pathname.match(/^\/records\/[^/]+/)) return "Submission Detail";
   if (pathname === "/users") return "Users";
   if (pathname === "/settings") return "Settings";
   if (pathname.match(/^\/forms\/[^/]+\/records/)) return "Records";

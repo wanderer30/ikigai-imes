@@ -1,55 +1,84 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { SubmissionStatus, UserRole } from "@prisma/client";
 import { getFormById } from "@/lib/services/form.service";
-import { listSubmissions } from "@/lib/services/submission.service";
+import {
+  getSubmissions,
+  listPublishedFormOptions,
+} from "@/lib/services/submission.service";
 import { requireAuth } from "@/lib/session";
-import { getDedicatedFillPath } from "@/lib/constants/form-routing";
-import { AppHeader, PageContent } from "@/components/layout/app-header";
-import { RecordsTable } from "@/components/records/records-table";
+import { PageContent } from "@/components/layout/app-header";
+import { RecordsPageClient } from "@/components/records/records-page-client";
 
 type PageProps = {
   params: Promise<{ formId: string }>;
   searchParams: Promise<{
     page?: string;
-    pageSize?: string;
     search?: string;
     status?: string;
-    sortBy?: string;
-    sortOrder?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }>;
 };
 
-async function RecordsContent({
+async function FormRecordsContent({
   formId,
-  fillHref,
+  formName,
   query,
+  userId,
+  isAdmin,
 }: {
   formId: string;
-  fillHref?: string;
-  query: PageProps["searchParams"] extends Promise<infer T> ? T : never;
+  formName: string;
+  query: Awaited<PageProps["searchParams"]>;
+  userId: string;
+  isAdmin: boolean;
 }) {
-  const result = await listSubmissions(formId, {
+  const result = await getSubmissions({
     page: query.page ? Number(query.page) : 1,
-    pageSize: query.pageSize ? Number(query.pageSize) : 10,
+    pageSize: 20,
+    formId,
     search: query.search,
     status: query.status as SubmissionStatus | undefined,
-    sortBy: (query.sortBy as "createdAt" | "updatedAt" | "status") ?? "createdAt",
-    sortOrder: (query.sortOrder as "asc" | "desc") ?? "desc",
+    dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
+    dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
+    userId: isAdmin ? undefined : userId,
+    sortBy: "createdAt",
+    sortOrder: "desc",
   });
 
+  const forms = await listPublishedFormOptions();
+
   return (
-    <RecordsTable
-      formId={formId}
-      fillHref={fillHref}
-      submissions={result.items}
+    <RecordsPageClient
+      submissions={result.submissions}
       total={result.total}
       page={result.page}
       pageSize={result.pageSize}
+      forms={forms}
+      basePath={`/forms/${formId}/records`}
+      fixedFormId={formId}
+      isAdmin={isAdmin}
+      currentUserId={userId}
       search={query.search ?? ""}
-      status={query.status as SubmissionStatus | undefined}
-      sortBy={query.sortBy ?? "createdAt"}
-      sortOrder={(query.sortOrder as "asc" | "desc") ?? "desc"}
+      status={query.status}
+      dateFrom={query.dateFrom}
+      dateTo={query.dateTo}
+      breadcrumb={
+        <nav className="text-sm text-muted-foreground">
+          <Link href="/forms/manage" className="hover:text-foreground">
+            Manage Forms
+          </Link>
+          <span className="mx-2">›</span>
+          <Link href={`/forms/${formId}`} className="hover:text-foreground">
+            {formName}
+          </Link>
+          <span className="mx-2">›</span>
+          <span className="text-foreground">Records</span>
+        </nav>
+      }
+      description={`Submissions for ${formName}`}
     />
   );
 }
@@ -57,7 +86,7 @@ async function RecordsContent({
 export default async function FormRecordsPage({ params, searchParams }: PageProps) {
   const session = await requireAuth();
   if (session.user.role !== UserRole.ADMIN) {
-    redirect("/forms");
+    redirect("/records");
   }
 
   const { formId } = await params;
@@ -66,16 +95,20 @@ export default async function FormRecordsPage({ params, searchParams }: PageProp
   const form = await getFormById(formId);
   if (!form) notFound();
 
-  const fillHref =
-    form.status === "PUBLISHED"
-      ? getDedicatedFillPath(form.name, formId) ?? `/forms/${formId}/fill`
-      : undefined;
-
   return (
     <PageContent>
-      <AppHeader description="Search, filter, and manage form submissions" />
-      <Suspense fallback={<div className="text-slate-500 dark:text-slate-400">Loading records...</div>}>
-        <RecordsContent formId={formId} fillHref={fillHref} query={query} />
+      <Suspense
+        fallback={
+          <div className="text-slate-500 dark:text-slate-400">Loading records...</div>
+        }
+      >
+        <FormRecordsContent
+          formId={formId}
+          formName={form.name}
+          query={query}
+          userId={session.user.id}
+          isAdmin
+        />
       </Suspense>
     </PageContent>
   );

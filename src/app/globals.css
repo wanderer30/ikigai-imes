@@ -248,8 +248,16 @@
     background: white !important;
   }
 
-  .molding-tally-print .bg-gray-50,
-  .molding-tally-print .bg-gray-100 {
+  .submission-detail-print {
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
     background: white !important;
+    color: black !important;
+  }
+
+  .papyrus-paper.submission-detail-print,
+  .submission-detail-print .text-muted-foreground {
+    color: #64748b !important;
   }
 }
