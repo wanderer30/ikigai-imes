@@ -9,6 +9,7 @@ import {
   ClipboardList,
   ClipboardPen,
   GitBranch,
+  LayoutDashboard,
   LogOut,
   ScrollText,
   Settings2,
@@ -29,6 +30,13 @@ type NavItemConfig = {
 };
 
 const allNavItems: NavItemConfig[] = [
+  {
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: LayoutDashboard,
+    roles: [UserRole.ADMIN, UserRole.STANDARD_USER],
+    activePatterns: [/^\/dashboard/],
+  },
   {
     label: "Fill Forms",
     href: "/forms",
@@ -119,7 +127,7 @@ export function SidebarNav({
   const pathname = usePathname();
   const navItems = allNavItems.filter((item) => item.roles.includes(userRole));
 
-  const fillFormsIndex = navItems.findIndex((item) => item.label === "Fill Forms");
+  const recordsIndex = navItems.findIndex((item) => item.label === "Records");
   const manageFormsIndex = navItems.findIndex((item) => item.label === "Manage Forms");
 
   return (
@@ -152,7 +160,7 @@ export function SidebarNav({
             const Icon = item.icon;
             const active = !item.disabled && isNavItemActive(pathname, item);
             const showDividerAfter =
-              index === fillFormsIndex && manageFormsIndex > fillFormsIndex;
+              index === recordsIndex && manageFormsIndex > recordsIndex;
 
             const itemClass = cn(
               "flex items-center rounded-md text-sm transition-colors duration-150",
@@ -241,6 +249,7 @@ export function SidebarNav({
 }
 
 export function getPageTitle(pathname: string): string {
+  if (pathname === "/dashboard") return "Dashboard";
   if (pathname === "/forms") return "Fill Forms";
   if (pathname === "/forms/manage") return "Manage Forms";
   if (pathname === "/forms/new") return "New Form";

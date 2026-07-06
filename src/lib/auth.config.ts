@@ -18,7 +18,7 @@ export const authConfig = {
       }
 
       if (auth && pathname === "/login") {
-        return Response.redirect(new URL("/forms", request.nextUrl));
+        return Response.redirect(new URL("/dashboard", request.nextUrl));
       }
 
       return true;
