@@ -60,6 +60,8 @@ model User {
   createdSubmissions  FormSubmission[]  @relation("SubmissionCreatedBy")
   updatedSubmissions  FormSubmission[]  @relation("SubmissionUpdatedBy")
   auditLogs           AuditLog[]
+  workflows           Workflow[]
+  cases               Case[]
 }
 
 model Form {
@@ -73,6 +75,7 @@ model Form {
 
   creator  User          @relation("FormCreatedBy", fields: [createdBy], references: [id])
   versions FormVersion[]
+  processes Process[]
 
   @@index([createdBy])
 }
@@ -174,6 +177,7 @@ model FormSubmission {
   creator     User              @relation("SubmissionCreatedBy", fields: [createdBy], references: [id])
   updater     User              @relation("SubmissionUpdatedBy", fields: [updatedBy], references: [id])
   values      SubmissionValue[]
+  processInstances ProcessInstance[]
 
   @@index([formVersionId])
   @@index([createdBy])
@@ -216,4 +220,91 @@ model AuditLog {
   @@index([entityId])
   @@index([actorId])
   @@index([createdAt])
+}
+
+model Workflow {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  status      String   @default("ACTIVE")
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  creator   User      @relation(fields: [createdBy], references: [id])
+  processes Process[]
+  cases     Case[]
+
+  @@index([createdBy])
+  @@index([status])
+}
+
+model Process {
+  id         String   @id @default(cuid())
+  workflowId String
+  formId     String
+  name       String
+  order      Int
+  isInitial  Boolean  @default(false)
+  positionX  Float    @default(0)
+  positionY  Float    @default(0)
+  createdAt  DateTime @default(now())
+
+  workflow  Workflow          @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  form      Form              @relation(fields: [formId], references: [id])
+  outgoing  ProcessEdge[]     @relation("EdgeSource")
+  incoming  ProcessEdge[]     @relation("EdgeTarget")
+  instances ProcessInstance[]
+
+  @@index([workflowId])
+  @@index([formId])
+}
+
+model ProcessEdge {
+  id         String @id @default(cuid())
+  workflowId String
+  sourceId   String
+  targetId   String
+
+  source Process @relation("EdgeSource", fields: [sourceId], references: [id], onDelete: Cascade)
+  target Process @relation("EdgeTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, targetId])
+  @@index([workflowId])
+}
+
+model Case {
+  id         String   @id @default(cuid())
+  workflowId String
+  name       String?
+  status     String   @default("IN_PROGRESS")
+  startedBy  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  workflow  Workflow          @relation(fields: [workflowId], references: [id])
+  starter   User              @relation(fields: [startedBy], references: [id])
+  instances ProcessInstance[]
+
+  @@index([workflowId])
+  @@index([startedBy])
+  @@index([status])
+}
+
+model ProcessInstance {
+  id           String   @id @default(cuid())
+  caseId       String
+  processId    String
+  submissionId String?  @unique
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  case       Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  process    Process         @relation(fields: [processId], references: [id])
+  submission FormSubmission? @relation(fields: [submissionId], references: [id])
+
+  @@unique([caseId, processId])
+  @@index([caseId])
+  @@index([processId])
 }

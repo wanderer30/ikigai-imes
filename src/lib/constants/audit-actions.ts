@@ -15,6 +15,12 @@ export const AuditAction = {
   SUBMISSION_UPDATED: "SUBMISSION_UPDATED",
   SUBMISSION_STATUS_CHANGED: "SUBMISSION_STATUS_CHANGED",
   SUBMISSION_DELETED: "SUBMISSION_DELETED",
+  WORKFLOW_CREATED: "WORKFLOW_CREATED",
+  WORKFLOW_UPDATED: "WORKFLOW_UPDATED",
+  WORKFLOW_ARCHIVED: "WORKFLOW_ARCHIVED",
+  CASE_STARTED: "CASE_STARTED",
+  CASE_COMPLETED: "CASE_COMPLETED",
+  PROCESS_COMPLETED: "PROCESS_COMPLETED",
 } as const;
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
@@ -36,6 +42,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   SUBMISSION_UPDATED: "Edited submission",
   SUBMISSION_STATUS_CHANGED: "Changed status",
   SUBMISSION_DELETED: "Deleted submission",
+  WORKFLOW_CREATED: "Created workflow",
+  WORKFLOW_UPDATED: "Updated workflow",
+  WORKFLOW_ARCHIVED: "Archived workflow",
+  CASE_STARTED: "Started workflow case",
+  CASE_COMPLETED: "Completed workflow case",
+  PROCESS_COMPLETED: "Completed process step",
 };
 
 export const AUDIT_ACTION_CATEGORIES = {
@@ -59,6 +71,14 @@ export const AUDIT_ACTION_CATEGORIES = {
     "SUBMISSION_UPDATED",
     "SUBMISSION_STATUS_CHANGED",
     "SUBMISSION_DELETED",
+  ],
+  Workflows: [
+    "WORKFLOW_CREATED",
+    "WORKFLOW_UPDATED",
+    "WORKFLOW_ARCHIVED",
+    "CASE_STARTED",
+    "CASE_COMPLETED",
+    "PROCESS_COMPLETED",
   ],
 } as const;
 
