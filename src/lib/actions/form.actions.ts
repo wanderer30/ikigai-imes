@@ -55,7 +55,9 @@ export async function publishFormAction(formId: string) {
   try {
     const form = await publishForm(formId, session.user.id);
     revalidatePath(`/forms/${formId}`);
+    revalidatePath(`/forms/${formId}/fill`);
     revalidatePath("/forms");
+    revalidatePath("/forms/manage");
     return { success: true, data: form };
   } catch (error) {
     return {

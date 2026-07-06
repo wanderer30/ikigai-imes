@@ -6,3 +6,8 @@ export function getDedicatedFillPath(formName: string, formId: string): string |
   if (formName === PMCR_FORM_NAME) return getPMCRFillPath(formId);
   return null;
 }
+
+/** Live published form — dedicated renderer or generic fill page */
+export function getPublishedFormPath(formName: string, formId: string): string {
+  return getDedicatedFillPath(formName, formId) ?? `/forms/${formId}/fill`;
+}

@@ -41,7 +41,7 @@ export function FillFormClient({
   return (
     <PageContent>
       <AppHeader description="Fill out and submit this form" />
-      <PageCard className="max-w-4xl">
+      <PageCard className="mx-auto max-w-5xl">
         <DynamicFormRenderer sections={sections} onSubmit={handleSubmit} submitLabel="Submit" />
       </PageCard>
     </PageContent>

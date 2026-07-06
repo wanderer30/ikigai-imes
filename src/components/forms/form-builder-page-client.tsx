@@ -15,7 +15,7 @@ import { PageContent } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input } from "@/components/ui/input";
-import { getDedicatedFillPath } from "@/lib/constants/form-routing";
+import { getDedicatedFillPath, getPublishedFormPath } from "@/lib/constants/form-routing";
 import { cn } from "@/lib/utils";
 import { statusBadge, surfaces } from "@/lib/ui/theme";
 import { FileText } from "lucide-react";
@@ -98,7 +98,7 @@ export function FormBuilderPageClient({
     }
 
     toast.success("Form published");
-    router.refresh();
+    router.push(getPublishedFormPath(name, formId));
   }
 
   const canEditDraft = !draftHasSubmissions;

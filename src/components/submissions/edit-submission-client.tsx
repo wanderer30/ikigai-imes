@@ -78,7 +78,7 @@ export function EditSubmissionClient({
   return (
     <PageContent>
       <AppHeader description="Update submission values and status" />
-      <PageCard className="max-w-4xl">
+      <PageCard className="mx-auto max-w-5xl">
         <div className="space-y-6">
           <div className="space-y-2">
             <Label>Status</Label>
