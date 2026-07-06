@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
-import { listForms, listPublishedFormsForTemplates } from "@/lib/services/form.service";
+import { listForms } from "@/lib/services/form.service";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { ManageFormsClient } from "@/components/forms/manage-forms-client";
 
@@ -12,13 +12,11 @@ export default async function ManageFormsPage() {
   }
 
   const forms = await listForms();
-  const publishedForms = await listPublishedFormsForTemplates();
 
   return (
     <PageContent>
       <AppHeader description="Create, edit, and publish form templates" />
       <ManageFormsClient
-        publishedForms={publishedForms}
         forms={forms.map((form) => {
           const latestVersion = form.versions[0];
           return {

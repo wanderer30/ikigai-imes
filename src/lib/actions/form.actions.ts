@@ -12,6 +12,10 @@ import {
   publishForm,
   saveFormDraft,
 } from "@/lib/services/form.service";
+import {
+  createFormFromSimpleWizard,
+  type CreateSimpleWizardInput,
+} from "@/lib/services/simple-wizard.service";
 import type { CreateFormInput, UpdateFormInput } from "@/lib/validation/form.schema";
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -77,6 +81,21 @@ export async function deleteFormAction(formId: string) {
     return {
       success: false,
       error: toErrorMessage(error, "Failed to delete form"),
+    };
+  }
+}
+
+export async function createFormFromSimpleWizardAction(data: CreateSimpleWizardInput) {
+  const session = await requireAdmin();
+  try {
+    const result = await createFormFromSimpleWizard(session.user.id, data);
+    revalidatePath("/forms");
+    revalidatePath("/forms/manage");
+    return { success: true, data: result };
+  } catch (error) {
+    return {
+      success: false,
+      error: toErrorMessage(error, "Failed to create form"),
     };
   }
 }

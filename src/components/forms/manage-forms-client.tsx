@@ -18,8 +18,6 @@ import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { cn } from "@/lib/utils";
 import { surfaces } from "@/lib/ui/theme";
 import { deleteFormAction } from "@/lib/actions/form.actions";
-import type { PublishedFormTemplate } from "@/lib/services/form.service";
-import { TemplatePickerModal } from "@/components/forms/builder/TemplatePickerModal";
 import { DataPanel, NestedTable } from "@/components/layout/app-header";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Button } from "@/components/ui/button";
@@ -56,7 +54,6 @@ export type ManageFormRow = {
 
 type ManageFormsClientProps = {
   forms: ManageFormRow[];
-  publishedForms: PublishedFormTemplate[];
 };
 
 type StatusFilter = FormStatus | "ALL";
@@ -75,13 +72,12 @@ function FormStatusBadge({ status }: { status: FormStatus }) {
   );
 }
 
-export function ManageFormsClient({ forms, publishedForms }: ManageFormsClientProps) {
+export function ManageFormsClient({ forms }: ManageFormsClientProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [formToDelete, setFormToDelete] = useState<ManageFormRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
 
   const filteredForms = useMemo(() => {
     return forms.filter((form) => {
@@ -127,14 +123,10 @@ export function ManageFormsClient({ forms, publishedForms }: ManageFormsClientPr
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Create your first form template to get started.
         </p>
-        <Button
-          type="button"
-          className="mt-6"
-          onClick={() => setTemplatePickerOpen(true)}
-        >
+        <ButtonLink href="/forms/new" className="mt-6">
           <Plus className="mr-2 size-4" />
           New Form
-        </Button>
+        </ButtonLink>
       </div>
     );
   }
@@ -190,14 +182,13 @@ export function ManageFormsClient({ forms, publishedForms }: ManageFormsClientPr
             })}
           </div>
 
-          <Button
-            type="button"
+          <ButtonLink
+            href="/forms/new"
             className="h-10 shrink-0 px-4 lg:ml-auto"
-            onClick={() => setTemplatePickerOpen(true)}
           >
             <Plus className="mr-2 size-4" />
             New Form
-          </Button>
+          </ButtonLink>
         </div>
 
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
@@ -358,12 +349,6 @@ export function ManageFormsClient({ forms, publishedForms }: ManageFormsClientPr
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <TemplatePickerModal
-        open={templatePickerOpen}
-        onOpenChange={setTemplatePickerOpen}
-        publishedForms={publishedForms}
-      />
     </>
   );
 }

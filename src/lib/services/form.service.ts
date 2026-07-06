@@ -92,7 +92,7 @@ export async function getFormVersionById(versionId: string) {
   };
 }
 
-async function persistSectionsAndFields(
+export async function persistSectionsAndFields(
   tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
   formVersionId: string,
   sections: FormSectionInput[],

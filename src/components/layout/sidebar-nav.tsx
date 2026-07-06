@@ -37,7 +37,7 @@ const allNavItems: NavItemConfig[] = [
     roles: [UserRole.ADMIN],
     activePatterns: [
       /^\/forms\/manage/,
-      /^\/forms\/new$/,
+      /^\/forms\/new/,
       /^\/forms\/[^/]+\/records/,
       /^\/forms\/(?!manage)[^/]+$/,
       /^\/submissions\//,
@@ -181,6 +181,8 @@ export function getPageTitle(pathname: string): string {
   if (pathname === "/forms") return "Fill Forms";
   if (pathname === "/forms/manage") return "Manage Forms";
   if (pathname === "/forms/new") return "New Form";
+  if (pathname.startsWith("/forms/new/simple")) return "Simple Form Wizard";
+  if (pathname.startsWith("/forms/new/advanced")) return "Advanced Form Builder";
   if (pathname === "/users") return "Users";
   if (pathname === "/settings") return "Settings";
   if (pathname.match(/^\/forms\/[^/]+\/records/)) return "Records";

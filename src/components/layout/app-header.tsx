@@ -1,7 +1,31 @@
 "use client";
 
 import { ReactNode } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
+
+/** Consistent upper-left back navigation link. */
+export function BackLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "-ml-3 mb-2 inline-flex w-fit items-center rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+        className,
+      )}
+    >
+      ← {children}
+    </Link>
+  );
+}
 
 type AppHeaderProps = {
   /** @deprecated Title is shown in the top bar only — do not pass */

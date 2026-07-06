@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
-import { NewFormClient } from "@/components/forms/new-form-client";
+import { FormModePickerClient } from "@/components/forms/simple-builder/FormModePickerClient";
 
 export default async function NewFormPage() {
   const session = await requireAuth();
@@ -9,5 +9,5 @@ export default async function NewFormPage() {
     redirect("/forms");
   }
 
-  return <NewFormClient />;
+  return <FormModePickerClient />;
 }
