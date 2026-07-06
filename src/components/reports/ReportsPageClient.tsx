@@ -44,6 +44,14 @@ const EMPTY_FILTERS: ReportFilterValues = {
   status: "",
 };
 
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      {children}
+    </h3>
+  );
+}
+
 export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
   const [reportType, setReportType] = useState<ReportType>("submissions-summary");
   const [filters, setFilters] = useState<ReportFilterValues>(EMPTY_FILTERS);
@@ -102,31 +110,48 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
     <div className="space-y-6">
       <AppHeader description="Generate and export system reports" />
 
-      <DataPanel className="no-print space-y-6">
-        <ReportTypeSelector value={reportType} onChange={setReportType} />
-        <div className="border-t border-gray-200 pt-4 dark:border-gray-800" />
-        <ReportFilters
-          reportType={reportType}
-          values={filters}
-          onChange={setFilters}
-          forms={forms}
-          users={users}
-          onGenerate={handleGenerate}
-          loading={loading}
-        />
-        <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={!report}>
-            <Download className="mr-2 size-4" />
-            Export CSV
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-            disabled={!report}
-          >
-            <Printer className="mr-2 size-4" />
-            Print
+      <DataPanel className="no-print space-y-6 p-5 sm:p-6">
+        <section className="space-y-3">
+          <SectionHeading>Report Type</SectionHeading>
+          <ReportTypeSelector value={reportType} onChange={setReportType} />
+        </section>
+
+        <section className="space-y-3 border-t border-slate-200 pt-6 dark:border-slate-700">
+          <SectionHeading>Filters</SectionHeading>
+          <ReportFilters
+            reportType={reportType}
+            values={filters}
+            onChange={setFilters}
+            forms={forms}
+            users={users}
+          />
+        </section>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-end dark:border-slate-700">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={!report}
+              className="flex-1 sm:flex-none"
+            >
+              <Download className="mr-2 size-4" />
+              Export CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => window.print()}
+              disabled={!report}
+              className="flex-1 sm:flex-none"
+            >
+              <Printer className="mr-2 size-4" />
+              Print
+            </Button>
+          </div>
+          <Button onClick={handleGenerate} disabled={loading} className="sm:min-w-[140px]">
+            {loading ? "Generating..." : "Generate Report"}
           </Button>
         </div>
       </DataPanel>
@@ -143,7 +168,7 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
           </div>
 
           {chartData.length > 0 ? (
-            <DataPanel>
+            <DataPanel className="p-5 sm:p-6">
               <ReportChart
                 reportType={report.type}
                 chartData={chartData}
@@ -152,7 +177,7 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
             </DataPanel>
           ) : null}
 
-          <DataPanel>
+          <DataPanel className="p-5 sm:p-6">
             <h3 className="mb-4 text-sm font-semibold text-foreground print:hidden">
               Report Results
             </h3>
@@ -166,7 +191,13 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
             />
           </DataPanel>
         </div>
-      ) : null}
+      ) : (
+        <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900/30">
+          <p className="text-sm text-muted-foreground">
+            Choose a report type, set filters, then click Generate Report.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

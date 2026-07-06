@@ -2,7 +2,6 @@
 
 import { submissionStatusLabels } from "@/lib/constants";
 import type { ReportType } from "@/lib/validation/reports.schema";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -30,9 +29,26 @@ type ReportFiltersProps = {
   onChange: (values: ReportFilterValues) => void;
   forms: FormOption[];
   users: UserOption[];
-  onGenerate: () => void;
-  loading?: boolean;
 };
+
+function FilterField({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
+      {children}
+    </div>
+  );
+}
 
 export function ReportFilters({
   reportType,
@@ -40,8 +56,6 @@ export function ReportFilters({
   onChange,
   forms,
   users,
-  onGenerate,
-  loading,
 }: ReportFiltersProps) {
   const showFormFilter =
     reportType === "submissions-summary" || reportType === "form-activity";
@@ -53,104 +67,101 @@ export function ReportFilters({
     onChange({ ...values, [field]: val });
   }
 
+  const fieldClass = "h-9 w-full";
+
   return (
-    <div className="space-y-4">
-      <p className="text-sm font-medium text-foreground">Filters</p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="dateFrom">Date From</Label>
-          <Input
-            id="dateFrom"
-            type="date"
-            value={values.dateFrom}
-            onChange={(e) => set("dateFrom", e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="dateTo">Date To</Label>
-          <Input
-            id="dateTo"
-            type="date"
-            value={values.dateTo}
-            onChange={(e) => set("dateTo", e.target.value)}
-          />
-        </div>
-        {showFormFilter ? (
-          <div className="space-y-1.5">
-            <Label>Form</Label>
-            <Select
-              items={{
-                all: "All Forms",
-                ...Object.fromEntries(forms.map((f) => [f.id, f.name])),
-              }}
-              value={values.formId || "all"}
-              onValueChange={(v) => set("formId", !v || v === "all" ? "" : v)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="All Forms" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Forms</SelectItem>
-                {forms.map((f) => (
-                  <SelectItem key={f.id} value={f.id}>
-                    {f.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-        {showUserFilter ? (
-          <div className="space-y-1.5">
-            <Label>User</Label>
-            <Select
-              items={{
-                all: "All Users",
-                ...Object.fromEntries(users.map((u) => [u.id, u.fullName])),
-              }}
-              value={values.userId || "all"}
-              onValueChange={(v) => set("userId", !v || v === "all" ? "" : v)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="All Users" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Users</SelectItem>
-                {users.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.fullName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-        {showStatusFilter ? (
-          <div className="space-y-1.5">
-            <Label>Status</Label>
-            <Select
-              items={{ all: "All Statuses", ...submissionStatusLabels }}
-              value={values.status || "all"}
-              onValueChange={(v) => set("status", !v || v === "all" ? "" : v)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="All Statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                {Object.entries(submissionStatusLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-      </div>
-      <Button onClick={onGenerate} disabled={loading}>
-        {loading ? "Generating..." : "Generate Report"}
-      </Button>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <FilterField label="Date From" htmlFor="dateFrom">
+        <Input
+          id="dateFrom"
+          type="date"
+          value={values.dateFrom}
+          onChange={(e) => set("dateFrom", e.target.value)}
+          className={fieldClass}
+        />
+      </FilterField>
+
+      <FilterField label="Date To" htmlFor="dateTo">
+        <Input
+          id="dateTo"
+          type="date"
+          value={values.dateTo}
+          onChange={(e) => set("dateTo", e.target.value)}
+          className={fieldClass}
+        />
+      </FilterField>
+
+      {showFormFilter ? (
+        <FilterField label="Form">
+          <Select
+            items={{
+              all: "All Forms",
+              ...Object.fromEntries(forms.map((f) => [f.id, f.name])),
+            }}
+            value={values.formId || "all"}
+            onValueChange={(v) => set("formId", !v || v === "all" ? "" : v)}
+          >
+            <SelectTrigger className={fieldClass}>
+              <SelectValue placeholder="All Forms" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Forms</SelectItem>
+              {forms.map((f) => (
+                <SelectItem key={f.id} value={f.id}>
+                  {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FilterField>
+      ) : null}
+
+      {showUserFilter ? (
+        <FilterField label="User">
+          <Select
+            items={{
+              all: "All Users",
+              ...Object.fromEntries(users.map((u) => [u.id, u.fullName])),
+            }}
+            value={values.userId || "all"}
+            onValueChange={(v) => set("userId", !v || v === "all" ? "" : v)}
+          >
+            <SelectTrigger className={fieldClass}>
+              <SelectValue placeholder="All Users" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Users</SelectItem>
+              {users.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  {u.fullName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FilterField>
+      ) : null}
+
+      {showStatusFilter ? (
+        <FilterField label="Status">
+          <Select
+            items={{ all: "All Statuses", ...submissionStatusLabels }}
+            value={values.status || "all"}
+            onValueChange={(v) => set("status", !v || v === "all" ? "" : v)}
+          >
+            <SelectTrigger className={fieldClass}>
+              <SelectValue placeholder="All Statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              {Object.entries(submissionStatusLabels).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FilterField>
+      ) : null}
     </div>
   );
 }

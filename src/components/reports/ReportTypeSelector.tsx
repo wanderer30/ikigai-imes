@@ -3,10 +3,22 @@
 import { cn } from "@/lib/utils";
 import type { ReportType } from "@/lib/validation/reports.schema";
 
-const REPORT_OPTIONS: { value: ReportType; label: string }[] = [
-  { value: "submissions-summary", label: "Submissions Summary" },
-  { value: "form-activity", label: "Form Activity Report" },
-  { value: "user-activity", label: "User Activity Report" },
+const REPORT_OPTIONS: { value: ReportType; label: string; description: string }[] = [
+  {
+    value: "submissions-summary",
+    label: "Submissions Summary",
+    description: "All submissions with status breakdown",
+  },
+  {
+    value: "form-activity",
+    label: "Form Activity",
+    description: "Per-form submission stats",
+  },
+  {
+    value: "user-activity",
+    label: "User Activity",
+    description: "Per-user submission counts",
+  },
 ];
 
 type ReportTypeSelectorProps = {
@@ -16,31 +28,33 @@ type ReportTypeSelectorProps = {
 
 export function ReportTypeSelector({ value, onChange }: ReportTypeSelectorProps) {
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-foreground">Report Type</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {REPORT_OPTIONS.map((opt) => (
-          <label
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {REPORT_OPTIONS.map((opt) => {
+        const selected = value === opt.value;
+        return (
+          <button
             key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
             className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm transition-colors",
-              value === opt.value
-                ? "border-primary bg-primary/5 text-foreground"
-                : "border-gray-200 text-muted-foreground hover:border-gray-300 dark:border-gray-800",
+              "rounded-lg border px-4 py-3 text-left transition-colors",
+              selected
+                ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600",
             )}
           >
-            <input
-              type="radio"
-              name="reportType"
-              value={opt.value}
-              checked={value === opt.value}
-              onChange={() => onChange(opt.value)}
-              className="accent-primary"
-            />
-            {opt.label}
-          </label>
-        ))}
-      </div>
+            <p
+              className={cn(
+                "text-sm font-medium",
+                selected ? "text-foreground" : "text-slate-700 dark:text-slate-200",
+              )}
+            >
+              {opt.label}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{opt.description}</p>
+          </button>
+        );
+      })}
     </div>
   );
 }
