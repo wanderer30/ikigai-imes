@@ -53,6 +53,8 @@ dist-client/<client-slug>/
     license-public-key.txt  (baked in at package time)
     license-key.txt         (client drops their key in here — see step 4)
     license.json             (created on activation)
+  config/
+    app-config.json         (launcher runtime config, e.g. hostname slug)
   tools/fingerprint.bat
   client-info.txt         (remembers the client name + intended expiry)
   README.txt              (instructions for the client)
@@ -95,9 +97,23 @@ they like).
 
 Clients use the same `launcher.exe` for every launch, first time and every
 time after. It starts the server and, once it's actually ready (polled, not
-a fixed delay), opens `http://localhost:3000` in the default browser
-automatically. A desktop shortcut to `launcher.exe` works great — tell the
-client to use that for day-to-day launches; they never need to type a URL.
+a fixed delay), opens the app in the default browser automatically. A
+desktop shortcut to `launcher.exe` works great — tell the client to use
+that for day-to-day launches; they never need to type a URL.
+
+### Friendly local hostname instead of localhost
+
+Every package bakes in a hostname slug from the client name (e.g.
+`crunchy-manufacturing`, from `config/app-config.json`). If `launcher.exe` is run
+elevated (right-click → "Run as administrator") the *first* time, it adds a
+loopback entry to the Windows hosts file and the browser opens at
+`http://<client-slug>:3000` instead of `http://localhost:3000` — from then
+on every run (elevated or not) uses that address automatically.
+
+If the client never runs it elevated, this is entirely skipped and
+`localhost:3000` is used instead — no error, no prompt, nothing broken.
+It's a nice-to-have, not something to chase down if a client doesn't
+bother with it.
 
 ## Remote setup (hand over a fully activated app)
 

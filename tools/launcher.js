@@ -8,6 +8,8 @@
 //   2. Every run: verify license.json (signature, machine fingerprint, expiry).
 //   3. First run: initialize the SQLite database (migrate + seed).
 //   4. Spawn the bundled Node runtime to run the standalone Next.js server.
+//   5. Open the browser at a friendly local hostname (e.g. the client's name)
+//      instead of localhost, when possible — see ensureFriendlyHostname().
 //
 // Layout this expects next to the exe:
 //   node-runtime/node.exe            <- bundled portable Node
@@ -19,6 +21,7 @@
 //   licenses/license-key.txt         <- client pastes their key here (first run only)
 //   licenses/license.json            <- created on first run
 //   data/app.sqlite                  <- created on first run
+//   config/app-config.json           <- { hostnameSlug } baked in at package time
 
 const { createPublicKey, verify } = require("node:crypto");
 const { createHash } = require("node:crypto");
@@ -39,6 +42,14 @@ const DB_PATH = path.join(DATA_DIR, "app.sqlite");
 const APP_DIR = path.join(ROOT, "app");
 const NODE_EXE = path.join(ROOT, "node-runtime", "node.exe");
 const SERVER_JS = path.join(APP_DIR, "server.js");
+const APP_CONFIG_PATH = path.join(ROOT, "config", "app-config.json");
+const HOSTS_FILE_PATH = path.join(
+  process.env.SystemRoot || "C:\\Windows",
+  "System32",
+  "drivers",
+  "etc",
+  "hosts"
+);
 
 function readMachineId() {
   try {
@@ -283,9 +294,58 @@ function openBrowser(url) {
   }
 }
 
+function readHostnameSlug() {
+  try {
+    const config = JSON.parse(readFileSync(APP_CONFIG_PATH, "utf8"));
+    const slug = config.hostnameSlug;
+    // Keep this conservative — it ends up in a system hosts file, not just
+    // a URL, so only allow the same safe charset build-exe.ts generates.
+    if (typeof slug === "string" && /^[a-z0-9-]+$/.test(slug)) return slug;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// Best-effort: give the client a friendly local hostname (e.g.
+// "http://crunchy-manufacturing:3000") instead of localhost, by adding a
+// loopback entry to the Windows hosts file. This needs admin rights, which
+// launcher.exe does not request by default. If the write fails for any
+// reason (no admin rights, UAC declined, read-only file, etc.) this quietly
+// falls back to localhost — never blocks or fails startup.
+function ensureFriendlyHostname(slug) {
+  const fallback = "localhost";
+  if (!slug) return fallback;
+
+  try {
+    const hosts = readFileSync(HOSTS_FILE_PATH, "utf8");
+    const entryPattern = new RegExp(`^\\s*127\\.0\\.0\\.1\\s+${slug}\\s*$`, "m");
+    if (entryPattern.test(hosts)) {
+      console.log(`Using friendly local address: http://${slug}`);
+      return slug;
+    }
+
+    const separator = hosts.endsWith("\n") ? "" : "\n";
+    writeFileSync(
+      HOSTS_FILE_PATH,
+      `${hosts}${separator}127.0.0.1\t${slug}\n`,
+      "utf8"
+    );
+    console.log(`Using friendly local address: http://${slug} (added to hosts file).`);
+    return slug;
+  } catch {
+    console.log(
+      `Using http://${fallback} — couldn't set up http://${slug} (needs admin rights;\n` +
+        `re-run launcher.exe as administrator once to enable it, or ignore this).`
+    );
+    return fallback;
+  }
+}
+
 function startServer() {
   console.log("\nStarting application server...");
   const port = process.env.PORT || "3000";
+  const hostname = ensureFriendlyHostname(readHostnameSlug());
   const env = {
     ...process.env,
     DATABASE_URL: `file:${DB_PATH}`,
@@ -298,7 +358,7 @@ function startServer() {
   const child = spawn(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
 
   waitForServerReady(Number(port), () => {
-    const url = `http://localhost:${port}`;
+    const url = `http://${hostname}:${port}`;
     console.log(`\nOpening ${url} in your browser...`);
     openBrowser(url);
   });

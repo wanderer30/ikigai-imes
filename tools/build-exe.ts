@@ -29,6 +29,7 @@
  *   licenses/license-public-key.txt   (baked in at package time)
  *   licenses/license-key.txt          (client drops their key in here)
  *   licenses/license.json             (created on activation)
+ *   config/app-config.json            (launcher runtime config, e.g. hostname slug)
  *   tools/fingerprint.bat
  *   client-info.txt
  *   README.txt
@@ -254,9 +255,15 @@ writeFileSync(
     "     license-key.txt file.",
     "  3. Save it as license-key.txt (plain text, no formatting) inside the",
     "     \"licenses\" folder next to launcher.exe.",
-    "  4. Double-click launcher.exe. It reads the key from licenses\\license-key.txt",
-    "     automatically — this only happens once.",
-    "  5. Wait for 'Starting application server...' — your browser will open",
+    "  4. (Optional) To have the app open at a friendly address —",
+    `     http://${slug}:3000 — instead of localhost:3000, right-click`,
+    "     launcher.exe and choose \"Run as administrator\" this first time",
+    "     only. If you skip this, everything still works, just at",
+    "     localhost:3000 instead.",
+    "  5. Double-click launcher.exe (or run as administrator per step 4).",
+    "     It reads the key from licenses\\license-key.txt automatically —",
+    "     this only happens once.",
+    "  6. Wait for 'Starting application server...' — your browser will open",
     "     automatically once the app is ready.",
     "",
     "Every subsequent time: just double-click launcher.exe again — it starts the",
@@ -274,9 +281,14 @@ writeFileSync(
 // (e.g. http://crunchy-manufacturing:3000) instead of localhost. Kept as a
 // separate small JSON file rather than baked into launcher.exe itself,
 // since pkg-compiled binaries are per-build and this keeps launcher.js
-// fully generic/reusable across clients.
+// fully generic/reusable across clients. Lives in config/ (not app/, which
+// is wiped and regenerated from .next/standalone every build, and not
+// licenses/, which is licensing-specific) — a home for launcher-owned
+// runtime settings that isn't either of those.
+const configDir = path.join(outDir, "config");
+mkdirSync(configDir, { recursive: true });
 writeFileSync(
-  path.join(outDir, "app-config.json"),
+  path.join(configDir, "app-config.json"),
   JSON.stringify({ hostnameSlug: slug }, null, 2)
 );
 
