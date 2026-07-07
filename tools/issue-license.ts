@@ -76,14 +76,11 @@ const signature = sign(null, Buffer.from(payloadJson), privateKey).toString("bas
 
 const license = { payload, signature };
 
+const slug = client.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
 const outPath = out
   ? path.resolve(root, out)
-  : path.join(
-      root,
-      "licensing",
-      "issued",
-      `${client.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.license.json`
-    );
+  : path.join(root, "licensing", "issued", slug, `${slug}.license.json`);
 
 mkdirSync(path.dirname(outPath), { recursive: true });
 writeFileSync(outPath, JSON.stringify(license, null, 2));
@@ -92,11 +89,19 @@ const licenseKey = Buffer.from(JSON.stringify(license)).toString("base64");
 const keyOutPath = outPath.replace(/\.json$/, "") + ".key.txt";
 writeFileSync(keyOutPath, licenseKey);
 
+// Also write a copy named exactly "license-key.txt" — the literal filename
+// launcher.js looks for next to launcher.exe. Writing it under this name
+// here means there's never a manual rename step (and never a mismatch)
+// between what this tool produces and what the launcher expects.
+const readyToShipPath = path.join(path.dirname(outPath), "license-key.txt");
+writeFileSync(readyToShipPath, licenseKey);
+
 console.log(`License issued for "${client}".`);
 console.log(`  Fingerprint: ${payload.fingerprint}`);
 console.log(`  Expires:     ${payload.expiresAt}`);
 console.log(`  File:        ${outPath}`);
 console.log(`  License key: ${keyOutPath}`);
-console.log(`\nSend the contents of the .key.txt file to the client — this is what`);
-console.log(`they paste into launcher.exe on first run. It contains no secret key.`);
+console.log(`  Ready to ship: ${readyToShipPath}`);
+console.log(`\nSend the client the "license-key.txt" file above — drop it straight into`);
+console.log(`their package folder next to launcher.exe, no renaming needed.`);
 console.log(`\n${licenseKey}\n`);

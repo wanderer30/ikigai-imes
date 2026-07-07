@@ -23,11 +23,12 @@
  * fingerprint and run tools/create-license.bat.
  *
  * Output: client packages/<client name>/ (on the chosen drive; repo root if C)
- *   launcher.exe
- *   start-app.bat        (client's everyday entry point — starts + opens browser)
+ *   launcher.exe          (client's only entry point — first run + every run after)
  *   node-runtime/node.exe (+ deps)
  *   app/  (compiled server + prisma migrations, no .ts files)
- *   license-public-key.txt
+ *   licenses/license-public-key.txt   (baked in at package time)
+ *   licenses/license-key.txt          (client drops their key in here)
+ *   licenses/license.json             (created on activation)
  *   tools/fingerprint.bat
  *   client-info.txt
  *   README.txt
@@ -86,12 +87,16 @@ const slug = client.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 // Scratch space (dependency install + build cache) needs several GB —
 // let the user pick which drive absorbs that churn to avoid filling up C:.
-const buildRoot = path.join(buildDriveRoot, "digital-paperwork-build-exe");
+// Nested one level under the drive root (not directly at e.g. "D:\...") —
+// Windows/PowerShell blocks deleting folders that sit right at a drive
+// root as a protected-path safety rail, which breaks cleanup between runs.
+const buildDriveWorkDir = path.join(buildDriveRoot, "digital-paperwork-build");
+const buildRoot = path.join(buildDriveWorkDir, "digital-paperwork-build-exe");
 const srcCopyDir = path.join(buildRoot, "src-copy");
 const outDir =
   driveLetter === "C"
     ? path.join(root, "client packages", client)
-    : path.join(buildDriveRoot, "client packages", client);
+    : path.join(buildDriveWorkDir, "client packages", client);
 
 console.log("Preparing isolated build copy (keeps your dev environment untouched)...");
 rmSync(srcCopyDir, { recursive: true, force: true });
@@ -228,12 +233,13 @@ const match = publicKeyModule.match(/`([\s\S]*?)`/);
 if (!match) {
   throw new Error("Could not extract PEM from license-public-key.ts");
 }
-writeFileSync(path.join(outDir, "license-public-key.txt"), match[1]);
+const licensesDir = path.join(outDir, "licenses");
+mkdirSync(licensesDir, { recursive: true });
+writeFileSync(path.join(licensesDir, "license-public-key.txt"), match[1]);
 
 const toolsDir = path.join(outDir, "tools");
 mkdirSync(toolsDir, { recursive: true });
 cpSync(path.join(root, "tools", "fingerprint.bat"), path.join(toolsDir, "fingerprint.bat"));
-cpSync(path.join(root, "tools", "start-app.bat"), path.join(outDir, "start-app.bat"));
 
 writeFileSync(
   path.join(outDir, "README.txt"),
@@ -244,13 +250,17 @@ writeFileSync(
     "",
     "First-time setup:",
     "  1. Double-click tools\\fingerprint.bat and send the printed value to your vendor.",
-    "  2. Your vendor sends back a license key (a long text string).",
-    "  3. Double-click launcher.exe (not start-app.bat) this first time only.",
-    "  4. Paste the license key when prompted (this only happens once).",
-    "  5. Wait for 'Starting application server...' then open http://localhost:3000",
+    "  2. Your vendor sends back a license key (a long text string) or a",
+    "     license-key.txt file.",
+    "  3. Save it as license-key.txt (plain text, no formatting) inside the",
+    "     \"licenses\" folder next to launcher.exe.",
+    "  4. Double-click launcher.exe. It reads the key from licenses\\license-key.txt",
+    "     automatically — this only happens once.",
+    "  5. Wait for 'Starting application server...' — your browser will open",
+    "     automatically once the app is ready.",
     "",
-    "Every subsequent time: just double-click start-app.bat — it starts the app",
-    "and opens it in your browser automatically. Keep the console window open",
+    "Every subsequent time: just double-click launcher.exe again — it starts the",
+    "app and opens it in your browser automatically. Keep the console window open",
     "while using the app; closing it stops the app.",
     "",
     "This app only runs on the machine it was licensed for. Moving these files to",
@@ -258,6 +268,16 @@ writeFileSync(
     "a new license if you're migrating to new hardware.",
     "",
   ].join("\n")
+);
+
+// Read by launcher.js at runtime to pick a friendly local hostname
+// (e.g. http://crunchy-manufacturing:3000) instead of localhost. Kept as a
+// separate small JSON file rather than baked into launcher.exe itself,
+// since pkg-compiled binaries are per-build and this keeps launcher.js
+// fully generic/reusable across clients.
+writeFileSync(
+  path.join(outDir, "app-config.json"),
+  JSON.stringify({ hostnameSlug: slug }, null, 2)
 );
 
 writeFileSync(

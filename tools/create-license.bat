@@ -50,8 +50,9 @@ echo.
 if errorlevel 1 (
     echo License issuance failed. See error above.
 ) else (
-    echo Done. License key file is under licensing\issued\ ^(*.key.txt^)
-    echo Send that file's contents to the client to paste into launcher.exe.
+    echo Done. Under licensing\issued\^<client-slug^>\ you'll find license-key.txt —
+    echo send the client that file and have them drop it into the "licenses" folder
+    echo inside their package, next to launcher.exe. No renaming needed.
     echo.
     echo If you haven't built their .exe package yet, run tools\create-client-package.bat
 )

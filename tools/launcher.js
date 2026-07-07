@@ -15,21 +15,25 @@
 //   app/node_modules/prisma/...      <- Prisma CLI (used to run migrations)
 //   app/prisma/migrations/...        <- SQLite migrations + schema.prisma
 //   app/prisma/seed.cjs              <- compiled seed script (CommonJS)
-//   license-public-key.txt           <- PEM public key (baked in at package time)
+//   licenses/license-public-key.txt  <- PEM public key (baked in at package time)
+//   licenses/license-key.txt         <- client pastes their key here (first run only)
+//   licenses/license.json            <- created on first run
 //   data/app.sqlite                  <- created on first run
-//   license.json                     <- created on first run
 
 const { createPublicKey, verify } = require("node:crypto");
 const { createHash } = require("node:crypto");
-const { execSync, spawnSync } = require("node:child_process");
+const { execSync, spawn, spawnSync } = require("node:child_process");
 const { readFileSync, writeFileSync, existsSync, mkdirSync } = require("node:fs");
 const { networkInterfaces, platform, arch } = require("node:os");
+const http = require("node:http");
 const path = require("node:path");
 const readline = require("node:readline");
 
 const ROOT = path.dirname(process.execPath);
-const LICENSE_PATH = path.join(ROOT, "license.json");
-const PUBLIC_KEY_PATH = path.join(ROOT, "license-public-key.txt");
+const LICENSES_DIR = path.join(ROOT, "licenses");
+const LICENSE_PATH = path.join(LICENSES_DIR, "license.json");
+const LICENSE_KEY_FILE_PATH = path.join(LICENSES_DIR, "license-key.txt");
+const PUBLIC_KEY_PATH = path.join(LICENSES_DIR, "license-public-key.txt");
 const DATA_DIR = path.join(ROOT, "data");
 const DB_PATH = path.join(DATA_DIR, "app.sqlite");
 const APP_DIR = path.join(ROOT, "app");
@@ -140,19 +144,14 @@ function verifyLicenseObject(license) {
   return { ok: true, client, expiresAt };
 }
 
-function promptForLicenseBlob() {
-  return new Promise((resolve) => {
-    console.log("============================================");
-    console.log(" First-time setup: enter your license key");
-    console.log("============================================");
-    console.log("Paste the license key provided by your vendor, then press Enter.\n");
-
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question("License key: ", (answer) => {
-      rl.close();
-      resolve(answer.trim());
-    });
-  });
+function readLicenseBlobFromFile() {
+  if (!existsSync(LICENSE_KEY_FILE_PATH)) return null;
+  try {
+    const contents = readFileSync(LICENSE_KEY_FILE_PATH, "utf8").trim();
+    return contents.length > 0 ? contents : null;
+  } catch {
+    return null;
+  }
 }
 
 function decodeLicenseBlob(blob) {
@@ -165,12 +164,14 @@ function decodeLicenseBlob(blob) {
 }
 
 async function ensureLicense() {
+  mkdirSync(LICENSES_DIR, { recursive: true });
+
   if (existsSync(LICENSE_PATH)) {
     let license;
     try {
       license = JSON.parse(readFileSync(LICENSE_PATH, "utf8"));
     } catch {
-      fail(`license.json is corrupt. Delete it and re-enter your license key.`);
+      fail(`licenses\\license.json is corrupt. Delete it and put license-key.txt back in licenses\\ to re-activate.`);
       return;
     }
     const result = verifyLicenseObject(license);
@@ -182,11 +183,23 @@ async function ensureLicense() {
     return;
   }
 
-  // First run: prompt once, verify, persist.
-  const blob = await promptForLicenseBlob();
-  const license = decodeLicenseBlob(blob);
+  // First run: license key must be provided as licenses\license-key.txt
+  // (no interactive paste prompt — avoids Windows console paste issues in
+  // packaged binaries entirely).
+  const fileBlob = readLicenseBlobFromFile();
+  if (!fileBlob) {
+    fail(
+      `No license key found.\n` +
+        `Save the license key your vendor sent you into a file named\n` +
+        `"license-key.txt" (plain text, no formatting) inside the "licenses"\n` +
+        `folder next to launcher.exe, then run launcher.exe again.`
+    );
+    return;
+  }
+
+  const license = decodeLicenseBlob(fileBlob);
   if (!license) {
-    fail("That doesn't look like a valid license key (couldn't decode it).");
+    fail(`licenses\\license-key.txt doesn't contain a valid license key (couldn't decode it).`);
     return;
   }
 
@@ -198,6 +211,7 @@ async function ensureLicense() {
 
   writeFileSync(LICENSE_PATH, JSON.stringify(license, null, 2));
   console.log(`\nLicense accepted — client "${result.client}", valid until ${result.expiresAt}.`);
+  console.log("(Read from licenses\\license-key.txt — you can delete that file now if you like.)");
   console.log("This key will not be asked for again on this machine.\n");
 }
 
@@ -238,19 +252,60 @@ function ensureDatabase() {
   }
 }
 
+function waitForServerReady(port, onReady) {
+  const deadline = Date.now() + 60_000;
+
+  function poll() {
+    const req = http.get({ host: "127.0.0.1", port, path: "/", timeout: 2000 }, (res) => {
+      res.resume();
+      onReady();
+    });
+    req.on("error", retry);
+    req.on("timeout", () => {
+      req.destroy();
+      retry();
+    });
+  }
+
+  function retry() {
+    if (Date.now() > deadline) return; // give up quietly; user can open the URL manually
+    setTimeout(poll, 500);
+  }
+
+  poll();
+}
+
+function openBrowser(url) {
+  try {
+    spawnSync("cmd", ["/c", "start", "", url]);
+  } catch {
+    // non-fatal — user can open the URL manually
+  }
+}
+
 function startServer() {
   console.log("\nStarting application server...");
+  const port = process.env.PORT || "3000";
   const env = {
     ...process.env,
     DATABASE_URL: `file:${DB_PATH}`,
     LICENSE_FILE_PATH: LICENSE_PATH,
-    PORT: process.env.PORT || "3000",
+    PORT: port,
     HOSTNAME: "127.0.0.1",
     NODE_ENV: "production",
   };
 
-  const result = spawnSync(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
-  process.exit(result.status ?? 0);
+  const child = spawn(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
+
+  waitForServerReady(Number(port), () => {
+    const url = `http://localhost:${port}`;
+    console.log(`\nOpening ${url} in your browser...`);
+    openBrowser(url);
+  });
+
+  child.on("exit", (code) => {
+    process.exit(code ?? 0);
+  });
 }
 
 function printFingerprintAndExit() {
@@ -275,7 +330,7 @@ async function main() {
 
   await ensureLicense();
   ensureDatabase();
-  console.log("\nOnce started, open http://localhost:3000 in your browser.");
+  console.log("\nYour browser will open automatically once the app is ready.");
   console.log("Keep this window open while using the app. Close it to stop the app.\n");
   startServer();
 }

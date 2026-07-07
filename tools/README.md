@@ -1,8 +1,8 @@
 # Vendor tools
 
 Everything needed to package and license the app for a client lives in this
-folder. Nothing here is shipped to the client except `fingerprint.bat` and
-`start-app.bat`, which get copied into their package automatically.
+folder. Nothing here is shipped to the client except `fingerprint.bat`, which
+gets copied into their package automatically.
 
 Run all of this from the repo root (the `.bat` files `cd` there themselves).
 
@@ -46,11 +46,13 @@ dependencies, builds Next.js, downloads a portable Node runtime, and packs
 
 ```
 dist-client/<client-slug>/
-  launcher.exe
-  start-app.bat           (client's everyday entry point — starts + opens browser)
+  launcher.exe            (client's only entry point — first run + every run after)
   node-runtime/           (portable Node — no separate install needed)
   app/                    (compiled server, no source code)
-  license-public-key.txt
+  licenses/
+    license-public-key.txt  (baked in at package time)
+    license-key.txt         (client drops their key in here — see step 4)
+    license.json             (created on activation)
   tools/fingerprint.bat
   client-info.txt         (remembers the client name + intended expiry)
   README.txt              (instructions for the client)
@@ -75,27 +77,27 @@ You'll be asked for:
 - **Machine fingerprint** — paste the value the client sent you
 - **Expiry date** — press Enter to reuse the recorded one, or type a new one
 
-This prints (and saves to `licensing/issued/<client-slug>.license.key.txt`)
-a long base64 license key. **Send that text to the client.**
+This prints (and saves to `licensing/issued/<client-slug>/license-key.txt`,
+already named exactly what `launcher.js` looks for — no renaming needed) a
+long base64 license key. **Send the client that file.**
 
 ### Step 4 — Client activates
 
-The client double-clicks `launcher.exe` (not `start-app.bat`) this first
-time, pastes the license key when prompted, and the app starts. This only
-happens once. From then on they use `start-app.bat` instead (see below).
+The client drops the `license-key.txt` file you sent them into the
+`licenses` folder next to `launcher.exe` (already correctly named — no
+renaming), then double-clicks `launcher.exe`. It reads the key from that
+file automatically — no typing or pasting into the console window. This
+only happens once — from then on `launcher.exe` skips straight to starting
+the server (and they can delete `licenses\license-key.txt` afterward if
+they like).
 
-## Everyday use: start-app.bat
+## Everyday use: launcher.exe
 
-Every package includes `start-app.bat` at its root, next to `launcher.exe`.
-It launches `launcher.exe` in its own console window, waits a few seconds
-for the server to boot, then opens `http://localhost:3000` in the default
-browser automatically. Tell the client to use this for day-to-day launches
-(desktop shortcut works great) — they never need to type a URL.
-
-It only works after the app has been activated once via `launcher.exe`
-directly (step 4 above, or the remote-setup flow below) — first-run still
-needs the license prompt answered interactively, which `start-app.bat`
-doesn't handle.
+Clients use the same `launcher.exe` for every launch, first time and every
+time after. It starts the server and, once it's actually ready (polled, not
+a fixed delay), opens `http://localhost:3000` in the default browser
+automatically. A desktop shortcut to `launcher.exe` works great — tell the
+client to use that for day-to-day launches; they never need to type a URL.
 
 ## Remote setup (hand over a fully activated app)
 
@@ -131,25 +133,28 @@ while remoted in, instead of the client doing any of it themselves.
    Enter the same client name (so it picks up the expiry you already
    recorded) and paste in the fingerprint from step 3.
 
-5. **Activate it while still remoted in.** Double-click `launcher.exe` on
-   the client's machine and paste the license key you just got. Confirm you
-   see `Starting application server...` and that `http://localhost:3000`
-   loads and login works.
+5. **Activate it while still remoted in.** Copy the `license-key.txt` file
+   `issue-license.ts` just wrote (already correctly named) into the
+   `licenses` folder next to `launcher.exe` on the client's machine, then
+   double-click `launcher.exe`. Confirm you see
+   `Starting application server...` and that `http://localhost:3000` loads
+   and login works. Delete `licenses\license-key.txt` afterward if you like.
 
 6. **Disconnect.** The app is fully set up — the client just double-clicks
-   `start-app.bat` from now on (make them a desktop shortcut to it while
+   `launcher.exe` from now on (make them a desktop shortcut to it while
    you're still connected, since it opens the browser for them too).
 
-Since the license is now already in place (`license.json` next to
-`launcher.exe`), the client will never be asked to paste anything — every
-future launch goes straight to starting the server.
+Since the license is now already in place (`licenses\license.json` next to
+`launcher.exe`), the client will never need to touch `license-key.txt` —
+every future launch goes straight to starting the server.
 
 ## Renewing or re-issuing a license
 
 - **Renewal (same machine):** run `create-license.bat` again with the same
   client name and fingerprint, and a later expiry date. Send them the new
-  key — they can just re-paste it (delete their existing `license.json`
-  next to `launcher.exe` first, or the launcher won't prompt again).
+  `license-key.txt` — they drop it into the `licenses` folder next to
+  `launcher.exe` again (delete their existing `licenses\license.json`
+  first, or the launcher won't re-check it).
 - **New/replacement hardware:** the client re-runs `tools\fingerprint.bat`
   on the new machine and sends you the new value; issue a fresh license
   against that fingerprint the same way as step 3.
@@ -161,7 +166,6 @@ future launch goes straight to starting the server.
 | `create-client-package.bat` | Builds a new client's `.exe` package |
 | `create-license.bat` | Issues a signed license key for a fingerprint |
 | `fingerprint.bat` | Ships to the client; prints their machine fingerprint |
-| `start-app.bat` | Ships to the client; everyday launch + auto-opens browser |
 | `build-exe.ts` | Logic behind `create-client-package.bat` |
 | `issue-license.ts` | Logic behind `create-license.bat` |
 | `keygen.ts` | One-time signing keypair generator |
