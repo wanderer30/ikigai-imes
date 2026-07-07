@@ -22,11 +22,7 @@ if "%CLIENT_NAME%"=="" (
     exit /b 1
 )
 
-set /p EXPIRES=Intended expiry date (YYYY-MM-DD):
-if "%EXPIRES%"=="" (
-    echo Expiry date is required.
-    exit /b 1
-)
+set /p EXPIRES=Intended expiry date (YYYY-MM-DD, optional, press Enter to skip):
 
 echo.
 echo The build needs several GB of scratch space (dependency install + build
@@ -39,7 +35,10 @@ echo Building package for "%CLIENT_NAME%" on drive %BUILD_DRIVE%:...
 echo This installs dependencies and runs a full production build — it can take several minutes.
 echo.
 
-call npx tsx tools\build-exe.ts --client "%CLIENT_NAME%" --expires "%EXPIRES%" --drive "%BUILD_DRIVE%"
+set EXPIRES_ARG=
+if not "%EXPIRES%"=="" set EXPIRES_ARG=--expires "%EXPIRES%"
+
+call npx tsx tools\build-exe.ts --client "%CLIENT_NAME%" %EXPIRES_ARG% --drive "%BUILD_DRIVE%"
 
 echo.
 if errorlevel 1 (
@@ -50,7 +49,7 @@ if errorlevel 1 (
     echo Next steps:
     echo   1. Send the whole package folder to the client.
     echo   2. Have them double-click tools\fingerprint.bat and send you the printed value.
-    echo   3. Run tools\create-license.bat with that fingerprint and the expiry above
+    echo   3. Run tools\create-license.bat with that fingerprint and an expiry date
     echo      to issue their license key.
 )
 

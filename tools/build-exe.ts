@@ -124,8 +124,24 @@ execSync("npx prisma generate --schema prisma-sqlite/schema.prisma", {
   stdio: "inherit",
 });
 
+// Typecheck as a separate pass before the memory-heavy webpack build. This
+// doesn't skip Next's own build-time typecheck (kept on for full safety) —
+// it just fails fast on type errors before spending time/memory on a build
+// attempt that was always going to fail anyway.
+console.log("Type-checking...");
+execSync("npx tsc --noEmit", { cwd: srcCopyDir, stdio: "inherit" });
+
 console.log("Building Next.js production app...");
-execSync("npx next build", { cwd: srcCopyDir, stdio: "inherit" });
+execSync("npx next build", {
+  cwd: srcCopyDir,
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    // Cap Node's heap so an OOM surfaces as a catchable error instead of
+    // exhausting system memory and freezing/crashing the host.
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=6144`.trim(),
+  },
+});
 
 console.log("Compiling seed script to plain CommonJS...");
 const seedOutDir = path.join(srcCopyDir, ".next", "standalone", "prisma-seed-build");
