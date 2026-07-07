@@ -7,7 +7,8 @@ import { logEvent } from "@/lib/services/audit.service";
 import { requireAuth } from "@/lib/session";
 
 export async function logLoginAction() {
-  const session = await requireAuth();
+  const session = await requireAuth().catch(() => null);
+  if (!session) return;
   const actor = getActorFromSession(session);
   await logEvent({
     action: AuditAction.USER_LOGIN,
