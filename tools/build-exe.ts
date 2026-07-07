@@ -1,0 +1,272 @@
+/**
+ * Builds the no-Docker client package: launcher.exe + portable Node runtime +
+ * compiled Next.js standalone app (SQLite-backed), with no application
+ * source code included.
+ *
+ * Runs an isolated build in a temp directory (a fresh copy of the repo,
+ * excluding node_modules/.next/.git) so that:
+ *   - the SQLite Prisma client generated here never touches your dev
+ *     node_modules (which stays MySQL-generated for `npm run dev`)
+ *   - the final output only contains compiled JS, never .ts files
+ *
+ * Usage:
+ *   npx tsx tools/build-exe.ts --client "Acme Manufacturing" [--expires 2027-07-07] [--drive D]
+ *
+ * --drive picks which drive absorbs the several GB of scratch space needed
+ * (dependency install + build cache) — defaults to C. Point it at a drive
+ * with more free space to avoid filling up C: mid-build (this has crashed
+ * machines that were low on disk space).
+ *
+ * No license is issued here (the client's machine fingerprint isn't known
+ * yet). --expires just records your intended expiry in client-info.txt so
+ * you don't have to remember/re-decide it later when you do have their
+ * fingerprint and run tools/create-license.bat.
+ *
+ * Output: client packages/<client name>/ (on the chosen drive; repo root if C)
+ *   launcher.exe
+ *   start-app.bat        (client's everyday entry point — starts + opens browser)
+ *   node-runtime/node.exe (+ deps)
+ *   app/  (compiled server + prisma migrations, no .ts files)
+ *   license-public-key.txt
+ *   tools/fingerprint.bat
+ *   client-info.txt
+ *   README.txt
+ */
+import { execSync } from "node:child_process";
+import * as esbuild from "esbuild";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import os from "node:os";
+
+function parseArgs(argv: string[]): Record<string, string> {
+  const args: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith("--")) {
+      args[argv[i].slice(2)] = argv[i + 1];
+      i++;
+    }
+  }
+  return args;
+}
+
+const root = path.resolve(__dirname, "..");
+const args = parseArgs(process.argv.slice(2));
+const { client, expires, drive } = args;
+
+if (!client) {
+  console.error('Usage: npx tsx tools/build-exe.ts --client "Name" [--expires YYYY-MM-DD] [--drive C]');
+  process.exit(1);
+}
+
+if (expires && Number.isNaN(Date.parse(expires))) {
+  console.error(`--expires "${expires}" is not a valid date. Use YYYY-MM-DD.`);
+  process.exit(1);
+}
+
+const driveLetter = (drive ?? "C").trim().replace(/:$/, "").toUpperCase();
+if (!/^[A-Z]$/.test(driveLetter)) {
+  console.error(`--drive "${drive}" is not a valid drive letter.`);
+  process.exit(1);
+}
+const buildDriveRoot = `${driveLetter}:\\`;
+if (!existsSync(buildDriveRoot)) {
+  console.error(`Drive ${driveLetter}: does not exist.`);
+  process.exit(1);
+}
+
+async function main(client: string, expires: string | undefined) {
+const slug = client.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+// Scratch space (dependency install + build cache) needs several GB —
+// let the user pick which drive absorbs that churn to avoid filling up C:.
+const buildRoot = path.join(buildDriveRoot, "digital-paperwork-build-exe");
+const srcCopyDir = path.join(buildRoot, "src-copy");
+const outDir =
+  driveLetter === "C"
+    ? path.join(root, "client packages", client)
+    : path.join(buildDriveRoot, "client packages", client);
+
+console.log("Preparing isolated build copy (keeps your dev environment untouched)...");
+rmSync(srcCopyDir, { recursive: true, force: true });
+mkdirSync(srcCopyDir, { recursive: true });
+
+const EXCLUDE = new Set([
+  "node_modules",
+  ".next",
+  ".git",
+  "dist-client",
+  "client packages",
+  "licensing",
+]);
+
+cpSync(root, srcCopyDir, {
+  recursive: true,
+  filter: (source) => {
+    const rel = path.relative(root, source);
+    const topLevel = rel.split(path.sep)[0];
+    return !EXCLUDE.has(topLevel);
+  },
+});
+
+console.log("Installing dependencies in the isolated copy...");
+execSync("npm ci", { cwd: srcCopyDir, stdio: "inherit" });
+
+console.log("Generating SQLite Prisma client (overrides MySQL client in this copy only)...");
+execSync("npx prisma generate --schema prisma-sqlite/schema.prisma", {
+  cwd: srcCopyDir,
+  stdio: "inherit",
+});
+
+console.log("Building Next.js production app...");
+execSync("npx next build", { cwd: srcCopyDir, stdio: "inherit" });
+
+console.log("Compiling seed script to plain CommonJS...");
+const seedOutDir = path.join(srcCopyDir, ".next", "standalone", "prisma-seed-build");
+mkdirSync(seedOutDir, { recursive: true });
+await esbuild.build({
+  entryPoints: [path.join(srcCopyDir, "prisma", "seed.ts")],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  packages: "external",
+  outfile: path.join(seedOutDir, "seed.cjs"),
+});
+
+console.log("Assembling app/ output (compiled files only, no source)...");
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+
+const appDir = path.join(outDir, "app");
+mkdirSync(appDir, { recursive: true });
+
+cpSync(path.join(srcCopyDir, ".next", "standalone"), appDir, { recursive: true });
+cpSync(path.join(srcCopyDir, ".next", "static"), path.join(appDir, ".next", "static"), {
+  recursive: true,
+});
+cpSync(path.join(srcCopyDir, "public"), path.join(appDir, "public"), { recursive: true });
+rmSync(path.join(appDir, "prisma-seed-build"), { recursive: true, force: true });
+
+// Bundle only what's needed to run migrations: the schema + migrations dir.
+// No source .ts anywhere here — schema.prisma is a declarative config file,
+// not application source.
+const prismaOutDir = path.join(appDir, "prisma");
+mkdirSync(prismaOutDir, { recursive: true });
+cpSync(path.join(srcCopyDir, "prisma-sqlite", "schema.prisma"), path.join(prismaOutDir, "schema.prisma"));
+cpSync(path.join(srcCopyDir, "prisma-sqlite", "migrations"), path.join(prismaOutDir, "migrations"), {
+  recursive: true,
+});
+cpSync(path.join(seedOutDir, "seed.cjs"), path.join(prismaOutDir, "seed.cjs"));
+
+// Prisma CLI is needed at runtime to run `migrate deploy`.
+cpSync(
+  path.join(srcCopyDir, "node_modules", "prisma"),
+  path.join(appDir, "node_modules", "prisma"),
+  { recursive: true }
+);
+cpSync(
+  path.join(srcCopyDir, "node_modules", "@prisma"),
+  path.join(appDir, "node_modules", "@prisma"),
+  { recursive: true }
+);
+
+console.log("Downloading portable Node.js runtime...");
+const nodeRuntimeDir = path.join(outDir, "node-runtime");
+mkdirSync(nodeRuntimeDir, { recursive: true });
+const nodeVersion = process.version.replace(/^v/, "");
+const nodeDistName = `node-v${nodeVersion}-win-x64`;
+const nodeZipUrl = `https://nodejs.org/dist/v${nodeVersion}/${nodeDistName}.zip`;
+const tmpZipPath = path.join(os.tmpdir(), `${nodeDistName}.zip`);
+
+if (!existsSync(tmpZipPath)) {
+  execSync(
+    `curl -L -o "${tmpZipPath}" "${nodeZipUrl}"`,
+    { stdio: "inherit" }
+  );
+}
+execSync(
+  `powershell -NoProfile -Command "Expand-Archive -Path '${tmpZipPath}' -DestinationPath '${nodeRuntimeDir}' -Force"`,
+  { stdio: "inherit" }
+);
+cpSync(path.join(nodeRuntimeDir, nodeDistName, "node.exe"), path.join(nodeRuntimeDir, "node.exe"));
+rmSync(path.join(nodeRuntimeDir, nodeDistName), { recursive: true, force: true });
+
+console.log("Building launcher.exe (license prompt + process launcher)...");
+execSync(
+  `npx pkg "${path.join(root, "tools", "launcher.js")}" --targets node22-win-x64 --output "${path.join(outDir, "launcher.exe")}"`,
+  { stdio: "inherit" }
+);
+
+console.log("Embedding license public key (safe to ship — verification only)...");
+const publicKeyModule = readFileSync(
+  path.join(root, "src", "lib", "license-public-key.ts"),
+  "utf8"
+);
+const match = publicKeyModule.match(/`([\s\S]*?)`/);
+if (!match) {
+  throw new Error("Could not extract PEM from license-public-key.ts");
+}
+writeFileSync(path.join(outDir, "license-public-key.txt"), match[1]);
+
+const toolsDir = path.join(outDir, "tools");
+mkdirSync(toolsDir, { recursive: true });
+cpSync(path.join(root, "tools", "fingerprint.bat"), path.join(toolsDir, "fingerprint.bat"));
+cpSync(path.join(root, "tools", "start-app.bat"), path.join(outDir, "start-app.bat"));
+
+writeFileSync(
+  path.join(outDir, "README.txt"),
+  [
+    `Deployment package for: ${client}`,
+    "",
+    "No Docker or separate database install required.",
+    "",
+    "First-time setup:",
+    "  1. Double-click tools\\fingerprint.bat and send the printed value to your vendor.",
+    "  2. Your vendor sends back a license key (a long text string).",
+    "  3. Double-click launcher.exe (not start-app.bat) this first time only.",
+    "  4. Paste the license key when prompted (this only happens once).",
+    "  5. Wait for 'Starting application server...' then open http://localhost:3000",
+    "",
+    "Every subsequent time: just double-click start-app.bat — it starts the app",
+    "and opens it in your browser automatically. Keep the console window open",
+    "while using the app; closing it stops the app.",
+    "",
+    "This app only runs on the machine it was licensed for. Moving these files to",
+    "another computer will make the app refuse to start — contact your vendor for",
+    "a new license if you're migrating to new hardware.",
+    "",
+  ].join("\n")
+);
+
+writeFileSync(
+  path.join(outDir, "client-info.txt"),
+  [
+    `client=${client}`,
+    `slug=${slug}`,
+    `intendedExpiry=${expires ?? "(not set — pass --expires when building to record one)"}`,
+    `packagedAt=${new Date().toISOString()}`,
+    "",
+    "No license has been issued yet. Once the client sends their machine",
+    "fingerprint (from tools\\fingerprint.bat), run tools\\create-license.bat",
+    "using the client name and intended expiry above.",
+    "",
+  ].join("\n")
+);
+
+console.log(`\nClient package ready: ${outDir}`);
+console.log("Contains no application source code — only compiled JS, a portable Node runtime, and launcher.exe.");
+if (expires) {
+  console.log(`Intended expiry (${expires}) recorded in client-info.txt for when you issue the license.`);
+}
+}
+
+main(client, expires).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

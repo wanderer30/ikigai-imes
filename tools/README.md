@@ -1,0 +1,180 @@
+# Vendor tools
+
+Everything needed to package and license the app for a client lives in this
+folder. Nothing here is shipped to the client except `fingerprint.bat` and
+`start-app.bat`, which get copied into their package automatically.
+
+Run all of this from the repo root (the `.bat` files `cd` there themselves).
+
+## One-time setup
+
+Run once, ever, on your own machine:
+
+```
+npm run license:keygen
+```
+
+This generates `licensing/private/signing-key.pem` (your secret signing
+key — never commit it, never send it to anyone) and writes the matching
+public key into `src/lib/license-public-key.ts` (safe to ship — it's baked
+into every client package so `launcher.exe` can verify licenses offline).
+
+## Creating a new client
+
+There are two ways to get a client set up, depending on whether you have
+remote/on-site access to their machine during onboarding:
+
+- **Self-service** (below) — send them the package, they run
+  `fingerprint.bat` themselves and paste in a key you send back. No remote
+  access needed, but the client does two small manual steps.
+- **Remote setup** (see further down) — you drive the whole thing via
+  AnyDesk/TeamViewer/RDP or on-site, and hand them a fully activated app.
+  They never see a fingerprint or a key.
+
+### Step 1 — Build their package
+
+Double-click **`create-client-package.bat`**.
+
+You'll be asked for:
+- **Client name** (e.g. `Acme Manufacturing`)
+- **Intended expiry date** (`YYYY-MM-DD`) — just recorded for now; the
+  license itself isn't issued yet (see step 3)
+
+This runs a full isolated production build (several minutes — installs
+dependencies, builds Next.js, downloads a portable Node runtime, and packs
+`launcher.exe`). When it finishes you'll have:
+
+```
+dist-client/<client-slug>/
+  launcher.exe
+  start-app.bat           (client's everyday entry point — starts + opens browser)
+  node-runtime/           (portable Node — no separate install needed)
+  app/                    (compiled server, no source code)
+  license-public-key.txt
+  tools/fingerprint.bat
+  client-info.txt         (remembers the client name + intended expiry)
+  README.txt              (instructions for the client)
+```
+
+Send this whole folder to the client (zip it, USB drive, whatever works).
+
+### Step 2 — Get their machine fingerprint
+
+The client double-clicks `tools\fingerprint.bat` inside the package you
+sent them. It prints a long hex string tied to their specific machine.
+Have them send that value back to you.
+
+### Step 3 — Issue their license
+
+Double-click **`create-license.bat`**.
+
+You'll be asked for:
+- **Client name** — must match what you typed in step 1 exactly; if it
+  matches, the expiry date you recorded earlier is offered back to you
+  automatically (just press Enter to accept it)
+- **Machine fingerprint** — paste the value the client sent you
+- **Expiry date** — press Enter to reuse the recorded one, or type a new one
+
+This prints (and saves to `licensing/issued/<client-slug>.license.key.txt`)
+a long base64 license key. **Send that text to the client.**
+
+### Step 4 — Client activates
+
+The client double-clicks `launcher.exe` (not `start-app.bat`) this first
+time, pastes the license key when prompted, and the app starts. This only
+happens once. From then on they use `start-app.bat` instead (see below).
+
+## Everyday use: start-app.bat
+
+Every package includes `start-app.bat` at its root, next to `launcher.exe`.
+It launches `launcher.exe` in its own console window, waits a few seconds
+for the server to boot, then opens `http://localhost:3000` in the default
+browser automatically. Tell the client to use this for day-to-day launches
+(desktop shortcut works great) — they never need to type a URL.
+
+It only works after the app has been activated once via `launcher.exe`
+directly (step 4 above, or the remote-setup flow below) — first-run still
+needs the license prompt answered interactively, which `start-app.bat`
+doesn't handle.
+
+## Remote setup (hand over a fully activated app)
+
+Use this when you have remote access to the client's machine (AnyDesk,
+TeamViewer, RDP, etc.) or are setting the app up on-site. The client ends up
+with the app already running — no fingerprint, no key, no prompts.
+
+The fingerprint still has to be generated **on the client's actual
+hardware** — there's no way around that, since it's what locks the license
+to their machine. The difference here is that *you* perform every step
+while remoted in, instead of the client doing any of it themselves.
+
+1. **Build the package** on your own machine first, same as step 1 above:
+   ```
+   tools\create-client-package.bat
+   ```
+   Enter the client name and expiry date. No license is issued yet — that's
+   expected.
+
+2. **Get the whole package onto the client's machine.** Remote in, then copy
+   `dist-client\<client-slug>\` over (drag-and-drop through the remote
+   session, a shared drive, or a USB stick if you're on-site).
+
+3. **Run `tools\fingerprint.bat` yourself**, while remoted into their
+   machine. Note the printed fingerprint value.
+
+4. **Issue the license.** You can do this on your own machine (switch
+   windows / disconnect briefly) or from a second terminal if you have one
+   open locally:
+   ```
+   tools\create-license.bat
+   ```
+   Enter the same client name (so it picks up the expiry you already
+   recorded) and paste in the fingerprint from step 3.
+
+5. **Activate it while still remoted in.** Double-click `launcher.exe` on
+   the client's machine and paste the license key you just got. Confirm you
+   see `Starting application server...` and that `http://localhost:3000`
+   loads and login works.
+
+6. **Disconnect.** The app is fully set up — the client just double-clicks
+   `start-app.bat` from now on (make them a desktop shortcut to it while
+   you're still connected, since it opens the browser for them too).
+
+Since the license is now already in place (`license.json` next to
+`launcher.exe`), the client will never be asked to paste anything — every
+future launch goes straight to starting the server.
+
+## Renewing or re-issuing a license
+
+- **Renewal (same machine):** run `create-license.bat` again with the same
+  client name and fingerprint, and a later expiry date. Send them the new
+  key — they can just re-paste it (delete their existing `license.json`
+  next to `launcher.exe` first, or the launcher won't prompt again).
+- **New/replacement hardware:** the client re-runs `tools\fingerprint.bat`
+  on the new machine and sends you the new value; issue a fresh license
+  against that fingerprint the same way as step 3.
+
+## Files in this folder
+
+| File | Purpose |
+|---|---|
+| `create-client-package.bat` | Builds a new client's `.exe` package |
+| `create-license.bat` | Issues a signed license key for a fingerprint |
+| `fingerprint.bat` | Ships to the client; prints their machine fingerprint |
+| `start-app.bat` | Ships to the client; everyday launch + auto-opens browser |
+| `build-exe.ts` | Logic behind `create-client-package.bat` |
+| `issue-license.ts` | Logic behind `create-license.bat` |
+| `keygen.ts` | One-time signing keypair generator |
+| `fingerprint-cli.ts` | Dev-side fingerprint check (not for clients) |
+| `read-intended-expiry.cjs` | Helper: recalls the expiry recorded in step 1 |
+| `launcher.js` | Source for `launcher.exe` (packaged by `build-exe.ts`) |
+
+## What this does and doesn't protect against
+
+This raises real friction against casual copying: no readable source ships,
+and the app is bound to one machine's hardware fingerprint via a signature
+only you can produce. It does **not** stop a technically capable person from
+extracting the compiled JavaScript from the package and reverse-engineering
+it, or stripping the license check out of it. Treat this as a deterrent
+layered on top of your actual license agreement with the client, not as a
+substitute for one.
