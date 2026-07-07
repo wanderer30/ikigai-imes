@@ -353,6 +353,11 @@ function startServer() {
     PORT: port,
     HOSTNAME: "127.0.0.1",
     NODE_ENV: "production",
+    // Auth.js builds redirect URLs (e.g. the /login bounce) from this, not
+    // from the incoming request's Host header — without it, every redirect
+    // silently rewrites back to localhost regardless of what hostname the
+    // browser was actually opened at.
+    AUTH_URL: `http://${hostname}:${port}`,
   };
 
   const child = spawn(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
