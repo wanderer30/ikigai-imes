@@ -1,0 +1,227 @@
+// SQLite variant of prisma/schema.prisma, used ONLY for building the
+// standalone client .exe (no Docker/MySQL required on the client machine).
+// Dev continues to use prisma/schema.prisma (MySQL) unchanged.
+//
+// Keep the models here in sync with prisma/schema.prisma whenever the data
+// model changes. @db.VarChar/@db.Text attributes are dropped since SQLite
+// doesn't use them.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  STANDARD_USER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum FormStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum FieldType {
+  TEXT
+  NUMBER
+  DATE
+  DROPDOWN
+  CHECKBOX
+  TEXTAREA
+}
+
+enum SubmissionStatus {
+  PENDING
+  DONE
+  NEEDS_REVISION
+  CANCELLED
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id           String     @id @default(cuid())
+  fullName     String
+  username     String     @unique
+  passwordHash String
+  role         UserRole   @default(STANDARD_USER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  createdForms        Form[]            @relation("FormCreatedBy")
+  createdSubmissions  FormSubmission[]  @relation("SubmissionCreatedBy")
+  updatedSubmissions  FormSubmission[]  @relation("SubmissionUpdatedBy")
+  auditLogs           AuditLog[]
+}
+
+model Form {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  status      FormStatus @default(DRAFT)
+  createdBy   String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  creator  User          @relation("FormCreatedBy", fields: [createdBy], references: [id])
+  versions FormVersion[]
+
+  @@index([createdBy])
+}
+
+model FormVersion {
+  id            String    @id @default(cuid())
+  formId        String
+  versionNumber Int
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  form        Form             @relation(fields: [formId], references: [id], onDelete: Cascade)
+  sections    FormSection[]
+  fields      FormField[]
+  submissions FormSubmission[]
+
+  @@unique([formId, versionNumber])
+  @@index([formId])
+}
+
+model FormSection {
+  id            String   @id @default(cuid())
+  formVersionId String
+  title         String
+  order         Int
+  columns       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  formVersion FormVersion @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+  fields      FormField[]
+
+  @@index([formVersionId])
+}
+
+model FormField {
+  id            String    @id @default(cuid())
+  formVersionId String
+  sectionId     String?
+  sectionTitle  String?
+  label         String
+  fieldType     FieldType
+  order         Int
+  isRequired    Boolean   @default(false)
+  columnSpan    Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  formVersion      FormVersion           @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+  section          FormSection?          @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  options          FieldOption[]
+  validationRules  FieldValidationRule[]
+  submissionValues SubmissionValue[]
+
+  @@index([formVersionId])
+  @@index([sectionId])
+}
+
+model FieldOption {
+  id        String   @id @default(cuid())
+  fieldId   String
+  value     String
+  label     String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  field FormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId])
+}
+
+model FieldValidationRule {
+  id           String   @id @default(cuid())
+  fieldId      String
+  minValue     Float?
+  maxValue     Float?
+  regexPattern String?
+  errorMessage String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  field FormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId])
+}
+
+model FormSubmission {
+  id            String           @id @default(cuid())
+  formVersionId String
+  status        SubmissionStatus @default(PENDING)
+  createdBy     String
+  createdAt     DateTime         @default(now())
+  updatedBy     String
+  updatedAt     DateTime         @updatedAt
+
+  formVersion FormVersion       @relation(fields: [formVersionId], references: [id])
+  creator     User              @relation("SubmissionCreatedBy", fields: [createdBy], references: [id])
+  updater     User              @relation("SubmissionUpdatedBy", fields: [updatedBy], references: [id])
+  values      SubmissionValue[]
+
+  @@index([formVersionId])
+  @@index([createdBy])
+  @@index([status])
+}
+
+model SubmissionValue {
+  id           String   @id @default(cuid())
+  submissionId String
+  fieldId      String
+  value        String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submission FormSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  field      FormField      @relation(fields: [fieldId], references: [id])
+
+  @@unique([submissionId, fieldId])
+  @@index([submissionId])
+  @@index([fieldId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  entityType String
+  entityId   String
+  entityName String?
+  actorId    String
+  actorName  String
+  actorRole  String
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([action])
+  @@index([entityType])
+  @@index([entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}

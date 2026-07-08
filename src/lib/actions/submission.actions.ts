@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { logEvent } from "@/lib/services/audit.service";
 import {
   createSubmission,
+  deleteSubmission,
   getSubmissionDetail,
   getSubmissions,
   getSubmissionsForExport,
@@ -16,7 +17,7 @@ import {
   updateSubmissionStatus,
   updateSubmissionValues,
 } from "@/lib/services/submission.service";
-import { requireAuth } from "@/lib/session";
+import { requireAdmin, requireAuth } from "@/lib/session";
 import type {
   CreateSubmissionInput,
   SubmissionFiltersInput,
@@ -94,6 +95,31 @@ export async function getSubmissionDetailAction(submissionId: string) {
       success: false,
       error:
         error instanceof Error ? error.message : "Failed to load submission",
+    };
+  }
+}
+
+export async function deleteSubmissionAction(submissionId: string) {
+  const session = await requireAdmin();
+  try {
+    const before = await getSubmissionContext(submissionId);
+    await deleteSubmission(submissionId);
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action: AuditAction.SUBMISSION_DELETED,
+      entityType: "Submission",
+      entityId: submissionId,
+      entityName: before?.formVersion.form.name,
+      ...actor,
+    });
+    revalidatePath("/records");
+    revalidatePath("/dashboard");
+    revalidatePath("/audit-log");
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to delete submission",
     };
   }
 }

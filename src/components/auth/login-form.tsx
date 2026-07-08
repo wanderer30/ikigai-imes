@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, Eye, EyeOff, Paperclip } from "lucide-react";
@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/form";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") ?? "/dashboard";
   const [error, setError] = useState<string | null>(null);
@@ -49,9 +48,30 @@ export function LoginForm() {
       return;
     }
 
-    await logLoginAction();
-    router.push(callbackUrl);
-    router.refresh();
+    // Fire-and-forget: audit logging shouldn't block or risk the login
+    // transition. Awaiting a server action here previously surfaced as
+    // "An unexpected response was received from the server" when it raced
+    // against the page navigating away mid-request.
+    logLoginAction().catch(() => {});
+
+    // signIn() can resolve before the session cookie it sets is actually
+    // visible to a subsequent request — navigating immediately risks
+    // middleware seeing no session yet and bouncing back to /login (which
+    // then needed a manual refresh to clear). Poll the session endpoint
+    // until the cookie is confirmed readable, then do a full browser
+    // navigation (not router.push) so the dashboard request definitely
+    // carries it.
+    await waitForSession();
+    window.location.href = callbackUrl;
+  }
+
+  async function waitForSession() {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const res = await fetch("/api/auth/session", { cache: "no-store" });
+      const session = await res.json().catch(() => null);
+      if (session?.user) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }
 
   return (

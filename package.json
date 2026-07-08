@@ -14,7 +14,11 @@
     "db:setup": "prisma migrate dev && tsx prisma/seed.ts",
     "seed:molding": "tsx prisma/seeds/molding-tally-sheet.ts",
     "seed:pmcr": "tsx prisma/seeds/parts-manufacturing-control-record.ts",
-    "seed:mgmt-board": "tsx prisma/seeds/management-board.ts"
+    "seed:mgmt-board": "tsx prisma/seeds/management-board.ts",
+    "license:keygen": "tsx tools/keygen.ts",
+    "license:fingerprint": "tsx tools/fingerprint-cli.ts",
+    "license:issue": "tsx tools/issue-license.ts",
+    "exe:build": "tsx tools/build-exe.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -50,6 +54,8 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@yao-pkg/pkg": "^6.21.0",
+    "esbuild": "^0.28.1",
     "eslint": "^9",
     "eslint-config-next": "15.5.20",
     "tailwindcss": "^4",

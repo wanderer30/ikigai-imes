@@ -373,6 +373,15 @@ export async function createSubmission(
   });
 }
 
+export async function deleteSubmission(submissionId: string) {
+  const submission = await db.formSubmission.findUnique({
+    where: { id: submissionId },
+  });
+  if (!submission) throw new Error("Submission not found");
+
+  await db.formSubmission.delete({ where: { id: submissionId } });
+}
+
 export async function updateSubmission(
   submissionId: string,
   input: UpdateSubmissionInput,
