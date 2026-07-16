@@ -87,12 +87,12 @@ export function LoginForm() {
         </div>
 
         <div className="mb-6 flex flex-col items-center text-center">
-          <BrandLogo variant="auto" markSize={48} className="mb-4" priority />
+          <BrandLogo variant="auto" markSize={40} className="mb-4" priority />
           <h2 className="font-heading text-xl font-semibold text-foreground">
-            Sign in
+            Welcome back
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your local MES account
+            Please enter your details
           </p>
         </div>
 
