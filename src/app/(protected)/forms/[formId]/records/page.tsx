@@ -35,20 +35,21 @@ async function FormRecordsContent({
   userId: string;
   isAdmin: boolean;
 }) {
-  const result = await getSubmissions({
-    page: query.page ? Number(query.page) : 1,
-    pageSize: 20,
-    formId,
-    search: query.search,
-    status: query.status as SubmissionStatus | undefined,
-    dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
-    dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
-    userId: isAdmin ? undefined : userId,
-    sortBy: "createdAt",
-    sortOrder: "desc",
-  });
-
-  const forms = await listPublishedFormOptions();
+  const [result, forms] = await Promise.all([
+    getSubmissions({
+      page: query.page ? Number(query.page) : 1,
+      pageSize: 20,
+      formId,
+      search: query.search,
+      status: query.status as SubmissionStatus | undefined,
+      dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
+      dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
+      userId: isAdmin ? undefined : userId,
+      sortBy: "createdAt",
+      sortOrder: "desc",
+    }),
+    listPublishedFormOptions(),
+  ]);
 
   return (
     <RecordsPageClient

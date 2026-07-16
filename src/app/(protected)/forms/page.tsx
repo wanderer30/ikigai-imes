@@ -1,7 +1,6 @@
-import { FormStatus } from "@prisma/client";
 import { FileText } from "lucide-react";
 import { requireAuth } from "@/lib/session";
-import { listForms } from "@/lib/services/form.service";
+import { listPublishedFormsForFill } from "@/lib/services/form.service";
 import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { surfaces } from "@/lib/ui/theme";
@@ -10,8 +9,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 
 export default async function FormsPage() {
   await requireAuth();
-  const allForms = await listForms();
-  const publishedForms = allForms.filter((form) => form.status === FormStatus.PUBLISHED);
+  const publishedForms = await listPublishedFormsForFill();
 
   return (
     <PageContent>

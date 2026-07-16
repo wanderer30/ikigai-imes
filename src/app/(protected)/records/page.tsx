@@ -6,6 +6,7 @@ import {
 } from "@/lib/services/submission.service";
 import { requireAuth } from "@/lib/session";
 import { PageContent } from "@/components/layout/app-header";
+import { ContentLoadingSkeleton } from "@/components/layout/page-loading";
 import { RecordsPageClient } from "@/components/records/records-page-client";
 
 type PageProps = {
@@ -28,20 +29,21 @@ async function RecordsContent({
   userId: string;
   isAdmin: boolean;
 }) {
-  const result = await getSubmissions({
-    page: query.page ? Number(query.page) : 1,
-    pageSize: 20,
-    search: query.search,
-    status: query.status as SubmissionStatus | undefined,
-    formId: query.formId,
-    dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
-    dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
-    userId: isAdmin ? undefined : userId,
-    sortBy: "createdAt",
-    sortOrder: "desc",
-  });
-
-  const forms = await listPublishedFormOptions();
+  const [result, forms] = await Promise.all([
+    getSubmissions({
+      page: query.page ? Number(query.page) : 1,
+      pageSize: 20,
+      search: query.search,
+      status: query.status as SubmissionStatus | undefined,
+      formId: query.formId,
+      dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
+      dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
+      userId: isAdmin ? undefined : userId,
+      sortBy: "createdAt",
+      sortOrder: "desc",
+    }),
+    listPublishedFormOptions(),
+  ]);
 
   return (
     <RecordsPageClient
@@ -68,11 +70,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
 
   return (
     <PageContent>
-      <Suspense
-        fallback={
-          <div className="text-slate-500 dark:text-slate-400">Loading records...</div>
-        }
-      >
+      <Suspense fallback={<ContentLoadingSkeleton rows={8} label="Loading records" />}>
         <RecordsContent
           query={query}
           userId={session.user.id}

@@ -4,6 +4,7 @@ import { UserRole } from "@prisma/client";
 import { getAuditLogs, listAuditActorOptions } from "@/lib/services/audit.service";
 import { requireAuth } from "@/lib/session";
 import { PageContent } from "@/components/layout/app-header";
+import { ContentLoadingSkeleton } from "@/components/layout/page-loading";
 import { AuditLogPageClient } from "@/components/audit/audit-log-page-client";
 
 type PageProps = {
@@ -23,18 +24,19 @@ async function AuditLogContent({
 }: {
   query: Awaited<PageProps["searchParams"]>;
 }) {
-  const result = await getAuditLogs({
-    page: query.page ? Number(query.page) : 1,
-    pageSize: 50,
-    search: query.search,
-    category: query.category,
-    action: query.action,
-    actorId: query.actorId,
-    dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
-    dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
-  });
-
-  const users = await listAuditActorOptions();
+  const [result, users] = await Promise.all([
+    getAuditLogs({
+      page: query.page ? Number(query.page) : 1,
+      pageSize: 50,
+      search: query.search,
+      category: query.category,
+      action: query.action,
+      actorId: query.actorId,
+      dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
+      dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
+    }),
+    listAuditActorOptions(),
+  ]);
 
   return (
     <AuditLogPageClient
@@ -63,11 +65,7 @@ export default async function AuditLogPage({ searchParams }: PageProps) {
 
   return (
     <PageContent>
-      <Suspense
-        fallback={
-          <div className="text-muted-foreground">Loading audit log...</div>
-        }
-      >
+      <Suspense fallback={<ContentLoadingSkeleton rows={8} label="Loading audit log" />}>
         <AuditLogContent query={query} />
       </Suspense>
     </PageContent>

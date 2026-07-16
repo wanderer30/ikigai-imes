@@ -40,6 +40,51 @@ export async function listForms() {
   });
 }
 
+/** Lightweight list for the Fill Forms page — no version/field counts. */
+export async function listPublishedFormsForFill() {
+  return db.form.findMany({
+    where: { status: FormStatus.PUBLISHED },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+    },
+  });
+}
+
+/** Dedicated fill pages only need field id + label. */
+export async function getPublishedFormFieldsForFill(formId: string) {
+  const form = await db.form.findUnique({
+    where: { id: formId, status: FormStatus.PUBLISHED },
+    select: {
+      id: true,
+      name: true,
+      versions: {
+        where: { publishedAt: { not: null } },
+        orderBy: { versionNumber: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          fields: {
+            orderBy: { order: "asc" },
+            select: { id: true, label: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!form || form.versions.length === 0) return null;
+
+  const version = form.versions[0];
+  return {
+    form: { id: form.id, name: form.name },
+    formVersionId: version.id,
+    fields: version.fields,
+  };
+}
+
 export async function getFormById(formId: string) {
   return db.form.findUnique({
     where: { id: formId },
