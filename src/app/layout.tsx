@@ -17,8 +17,13 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "MES Digital Forms",
+  title: "IKIGAI MES",
   description: "Local digital paperwork system for manufacturing forms",
+  icons: {
+    icon: [{ url: "/brand/logo-mark.png", type: "image/png", sizes: "any" }],
+    shortcut: "/brand/logo-mark.png",
+    apple: "/brand/logo-mark.png",
+  },
 };
 
 export default function RootLayout({

@@ -5,9 +5,10 @@ import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, Eye, EyeOff, Paperclip } from "lucide-react";
+import { Eye, EyeOff, Paperclip } from "lucide-react";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth.schema";
 import { logLoginAction } from "@/lib/actions/auth.actions";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -86,9 +87,7 @@ export function LoginForm() {
         </div>
 
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-4 rounded-md bg-primary p-3 text-primary-foreground">
-            <Building2 className="size-6" />
-          </div>
+          <BrandLogo variant="auto" markSize={48} className="mb-4" priority />
           <h2 className="font-heading text-xl font-semibold text-foreground">
             Sign in
           </h2>

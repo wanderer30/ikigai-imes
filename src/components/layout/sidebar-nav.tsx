@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { UserRole } from "@prisma/client";
 import {
   BarChart2,
-  Building2,
   ClipboardList,
   ClipboardPen,
   LayoutDashboard,
@@ -17,6 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { userRoleLabels } from "@/lib/constants";
 import { signOutAction } from "@/lib/actions/auth.actions";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 type NavItemConfig = {
   label: string;
@@ -127,20 +127,13 @@ export function SidebarNav({
           collapsed ? "justify-center px-2" : "gap-3 px-4",
         )}
       >
-        <div
-          className="flex size-8 shrink-0 items-center justify-center rounded-md bg-white/15 text-white"
-          title={collapsed ? "Digital Paperwork" : undefined}
-        >
-          <Building2 className="size-4" />
-        </div>
-        {!collapsed ? (
-          <div className="min-w-0 flex-1">
-            <p className="font-heading truncate text-sm font-semibold tracking-tight">
-              Digital Paperwork
-            </p>
-            <p className="truncate text-xs text-white/60">MES · Local System</p>
+        {collapsed ? (
+          <div title="IKIGAI MES">
+            <BrandLogo markOnly markSize={28} priority />
           </div>
-        ) : null}
+        ) : (
+          <BrandLogo variant="on-dark" markSize={28} priority className="min-w-0" />
+        )}
       </div>
 
       <nav className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2" : "px-3")}>
@@ -255,5 +248,5 @@ export function getPageTitle(pathname: string): string {
   if (pathname.match(/^\/forms\/[^/]+\/fill/)) return "Fill Form";
   if (pathname.match(/^\/forms\/(?!manage)[^/]+$/)) return "Form Builder";
   if (pathname.startsWith("/submissions/")) return "Edit Submission";
-  return "Digital Paperwork";
+  return "IKIGAI MES";
 }
