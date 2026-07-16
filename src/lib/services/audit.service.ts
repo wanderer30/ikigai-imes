@@ -13,7 +13,7 @@ export type AuditLogRow = {
   entityType: string;
   entityId: string;
   entityName: string | null;
-  actorId: string;
+  actorId: string | null;
   actorName: string;
   actorRole: string;
   details: Prisma.JsonValue;

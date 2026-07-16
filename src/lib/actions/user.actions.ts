@@ -7,6 +7,7 @@ import { AuditAction } from "@/lib/constants/audit-actions";
 import { logEvent } from "@/lib/services/audit.service";
 import {
   createUser,
+  deleteUser,
   getUserById,
   toggleUserStatus,
   updateUser,
@@ -107,6 +108,30 @@ export async function toggleUserStatusAction(id: string) {
     return {
       success: false,
       error: error instanceof Error ? error.message : "Failed to update status",
+    };
+  }
+}
+
+export async function deleteUserAction(id: string) {
+  const session = await requireAdmin();
+  try {
+    const deleted = await deleteUser(id, session.user.id);
+    const actor = getActorFromSession(session);
+    await logEvent({
+      action: AuditAction.USER_DELETED,
+      entityType: "User",
+      entityId: deleted.id,
+      entityName: deleted.fullName,
+      ...actor,
+      details: { username: deleted.username, role: deleted.role },
+    });
+    revalidatePath("/users");
+    revalidatePath("/audit-log");
+    return { success: true, data: deleted };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to delete user",
     };
   }
 }

@@ -46,6 +46,8 @@ export function formatAuditLogDetail(
       return "User account activated";
     case AuditAction.USER_DEACTIVATED:
       return "User account deactivated";
+    case AuditAction.USER_DELETED:
+      return "User permanently deleted";
     case AuditAction.FORM_PUBLISHED: {
       const version = d.version as number | undefined;
       if (version) return `Published version ${version}`;

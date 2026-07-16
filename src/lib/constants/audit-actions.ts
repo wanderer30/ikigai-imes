@@ -5,6 +5,7 @@ export const AuditAction = {
   USER_UPDATED: "USER_UPDATED",
   USER_ACTIVATED: "USER_ACTIVATED",
   USER_DEACTIVATED: "USER_DEACTIVATED",
+  USER_DELETED: "USER_DELETED",
   USER_PASSWORD_CHANGED: "USER_PASSWORD_CHANGED",
   FORM_CREATED: "FORM_CREATED",
   FORM_UPDATED: "FORM_UPDATED",
@@ -26,6 +27,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   USER_UPDATED: "Updated user",
   USER_ACTIVATED: "Activated user",
   USER_DEACTIVATED: "Deactivated user",
+  USER_DELETED: "Deleted user",
   USER_PASSWORD_CHANGED: "Changed password",
   FORM_CREATED: "Created form",
   FORM_UPDATED: "Updated form",
@@ -45,6 +47,7 @@ export const AUDIT_ACTION_CATEGORIES = {
     "USER_UPDATED",
     "USER_ACTIVATED",
     "USER_DEACTIVATED",
+    "USER_DELETED",
     "USER_PASSWORD_CHANGED",
   ],
   Forms: [

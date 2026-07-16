@@ -14,7 +14,7 @@ function getActionColor(action: string): string {
   ) {
     return "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-400";
   }
-  if (action === AuditAction.FORM_DELETED) {
+  if (action === AuditAction.USER_DELETED || action === AuditAction.FORM_DELETED) {
     return "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400";
   }
   if (action === AuditAction.FORM_PUBLISHED) {

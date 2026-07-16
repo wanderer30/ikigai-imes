@@ -135,3 +135,48 @@ export async function toggleUserStatus(id: string) {
     },
   });
 }
+
+export async function deleteUser(id: string, requestingUserId: string) {
+  if (id === requestingUserId) {
+    throw new Error("You cannot delete your own account");
+  }
+
+  const user = await db.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      fullName: true,
+      username: true,
+      role: true,
+      _count: {
+        select: {
+          createdForms: true,
+          createdSubmissions: true,
+          updatedSubmissions: true,
+        },
+      },
+    },
+  });
+
+  if (!user) throw new Error("User not found");
+
+  const related =
+    user._count.createdForms +
+    user._count.createdSubmissions +
+    user._count.updatedSubmissions;
+
+  if (related > 0) {
+    throw new Error(
+      "Cannot delete this user because they have forms or submissions. Deactivate them instead.",
+    );
+  }
+
+  await db.user.delete({ where: { id } });
+
+  return {
+    id: user.id,
+    fullName: user.fullName,
+    username: user.username,
+    role: user.role,
+  };
+}

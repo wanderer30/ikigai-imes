@@ -202,14 +202,14 @@ model AuditLog {
   entityType String
   entityId   String
   entityName String?
-  actorId    String
+  actorId    String?
   actorName  String
   actorRole  String
   details    Json?
   ipAddress  String?
   createdAt  DateTime @default(now())
 
-  actor User @relation(fields: [actorId], references: [id])
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([action])
   @@index([entityType])
