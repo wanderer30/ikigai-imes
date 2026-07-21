@@ -4,7 +4,7 @@ import {
   UserRole,
   UserStatus,
 } from "@mes/shared";
-import { createId, nowIso } from "../ids";
+import { nowIso } from "../ids";
 import { emptyDocument, type StoreDocument } from "../types";
 
 /** Precomputed bcrypt cost-12 hashes (admin123 / user123). */
@@ -23,38 +23,43 @@ export function createSeedDocument(passwordHashes: {
   user: string;
 }): StoreDocument {
   const ts = nowIso();
-  const adminId = createId("usr");
-  const userId = createId("usr");
-  const roleAdminId = createId("rol");
-  const roleUserId = createId("rol");
+  // Deterministic, stable IDs. This seed is a pure function so the demo works
+  // consistently even when the session data cookie is absent and the document
+  // is re-seeded in memory per request (e.g. after a browser restart while the
+  // auth session cookie is still valid). Random IDs here would change every
+  // request and break navigation to seed entities by id (form/record pages).
+  const adminId = "usr_seed_admin";
+  const userId = "usr_seed_user";
+  const roleAdminId = "rol_seed_admin";
+  const roleUserId = "rol_seed_user";
 
-  const formId = createId("frm");
-  const versionId = createId("ver");
+  const formId = "frm_seed_production_log";
+  const versionId = "ver_seed_production_log_1";
 
   const fields = [
     {
-      id: createId("fld"),
+      id: "fld_seed_prod_date",
       label: "Date",
       fieldType: FieldType.DATE,
       order: 1,
       isRequired: true,
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_prod_operator",
       label: "Operator Name",
       fieldType: FieldType.TEXT,
       order: 2,
       isRequired: true,
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_prod_quantity",
       label: "Quantity",
       fieldType: FieldType.NUMBER,
       order: 3,
       isRequired: true,
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_prod_shift",
       label: "Shift",
       fieldType: FieldType.DROPDOWN,
       order: 4,
@@ -66,7 +71,7 @@ export function createSeedDocument(passwordHashes: {
       ],
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_prod_notes",
       label: "Notes",
       fieldType: FieldType.TEXTAREA,
       order: 5,
@@ -74,32 +79,32 @@ export function createSeedDocument(passwordHashes: {
     },
   ] as const;
 
-  const form2Id = createId("frm");
-  const version2Id = createId("ver");
+  const form2Id = "frm_seed_quality_inspection";
+  const version2Id = "ver_seed_quality_inspection_1";
   const inspectionFields = [
     {
-      id: createId("fld"),
+      id: "fld_seed_insp_part_number",
       label: "Part Number",
       fieldType: FieldType.TEXT,
       order: 1,
       isRequired: true,
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_insp_passed",
       label: "Passed Inspection",
       fieldType: FieldType.CHECKBOX,
       order: 2,
       isRequired: true,
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_insp_inspector",
       label: "Inspector",
       fieldType: FieldType.TEXT,
       order: 3,
       isRequired: true,
     },
     {
-      id: createId("fld"),
+      id: "fld_seed_insp_comments",
       label: "Comments",
       fieldType: FieldType.TEXTAREA,
       order: 4,
@@ -206,7 +211,7 @@ export function createSeedDocument(passwordHashes: {
     if ("options" in f && f.options) {
       f.options.forEach((opt, i) => {
         doc.fieldOptions.push({
-          id: createId("opt"),
+          id: `opt_seed_${f.id}_${opt.value}`,
           fieldId: f.id,
           value: opt.value,
           label: opt.label,

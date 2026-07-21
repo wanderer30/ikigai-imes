@@ -50,16 +50,25 @@ async function writeChunks(chunks: string[]): Promise<void> {
   // Clear old chunks beyond new length
   for (let i = 0; i < MAX_CHUNKS; i++) {
     const name = `${COOKIE_PREFIX}${i}`;
-    if (i < chunks.length) {
-      jar.set(name, chunks[i], {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        secure: process.env.NODE_ENV === "production",
-        // Session cookie — no maxAge / expires → cleared when browser session ends
-      });
-    } else if (jar.get(name)) {
-      jar.delete(name);
+    try {
+      if (i < chunks.length) {
+        jar.set(name, chunks[i], {
+          httpOnly: true,
+          sameSite: "lax",
+          path: "/",
+          secure: process.env.NODE_ENV === "production",
+          // Session cookie — no maxAge / expires → cleared when browser session ends
+        });
+      } else if (jar.get(name)) {
+        jar.delete(name);
+      }
+    } catch {
+      // In a Server Component render the cookie jar is read-only, so seeding
+      // on a read (load() → seedFresh) throws "Cookies can only be modified in
+      // a Server Action or Route Handler". Swallow it: the caller still gets
+      // the in-memory document, and persistence resumes on the next mutation,
+      // which always runs in a writable (action/route-handler) context.
+      return;
     }
   }
 }
@@ -68,7 +77,12 @@ async function clearChunks(): Promise<void> {
   const jar = await cookies();
   for (let i = 0; i < MAX_CHUNKS; i++) {
     const name = `${COOKIE_PREFIX}${i}`;
-    if (jar.get(name)) jar.delete(name);
+    try {
+      if (jar.get(name)) jar.delete(name);
+    } catch {
+      // Read-only render context — see writeChunks().
+      return;
+    }
   }
 }
 
