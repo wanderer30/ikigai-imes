@@ -57,3 +57,4 @@ license.json
 # lockfiles from pre-monorepo npm
 package-lock.json
 
+.env.example
