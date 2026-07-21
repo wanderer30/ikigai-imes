@@ -31,7 +31,12 @@ function decodeDocument(chunks: string[]): StoreDocument | null {
   const compressed = chunks.join("");
   const json = decompressFromEncodedURIComponent(compressed);
   if (!json) return null;
-  return JSON.parse(json) as StoreDocument;
+  try {
+    return JSON.parse(json) as StoreDocument;
+  } catch {
+    // Stale/corrupt session cookies must not crash Server Components.
+    return null;
+  }
 }
 
 async function readChunks(): Promise<string[]> {
@@ -105,6 +110,10 @@ export function createCookieStore(options: CookieStoreOptions): DataStore {
       const chunks = await readChunks();
       const existing = decodeDocument(chunks);
       if (existing) return existing;
+      if (chunks.length > 0) {
+        // Drop unreadable chunks so the next mutation can persist a fresh doc.
+        await clearChunks();
+      }
       return seedFresh();
     },
     async save(doc: StoreDocument) {

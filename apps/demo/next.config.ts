@@ -4,6 +4,7 @@ import path from "path";
 const nextConfig: NextConfig = {
   // Vercel demo — do not use standalone (that is for the local .exe package)
   productionBrowserSourceMaps: false,
+  outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ["@mes/shared", "@mes/store", "@mes/ui"],
   experimental: {
     webpackMemoryOptimizations: true,

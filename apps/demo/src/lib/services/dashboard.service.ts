@@ -90,16 +90,18 @@ async function buildRecentActivity(limit = 10): Promise<ActivityItem[]> {
   const items: ActivityItem[] = [];
 
   for (const sub of submissions) {
-    const formName = sub.formVersion.form.name;
+    const formName = sub.formVersion?.form?.name ?? "Unknown form";
     const createdMs = sub.createdAt.getTime();
     const updatedMs = sub.updatedAt.getTime();
+    const creatorName = sub.creator?.fullName ?? "Unknown user";
+    const creatorRole = sub.creator?.role ?? UserRole.STANDARD_USER;
 
     items.push({
       id: `sub-${sub.id}`,
       type: "submission",
       timestamp: sub.createdAt,
-      userName: sub.creator.fullName,
-      userRole: sub.creator.role,
+      userName: creatorName,
+      userRole: creatorRole,
       formName,
       submissionId: sub.id,
       submissionShortId: sub.id.slice(0, 8),
@@ -110,8 +112,8 @@ async function buildRecentActivity(limit = 10): Promise<ActivityItem[]> {
         id: `status-${sub.id}-${updatedMs}`,
         type: "status_change",
         timestamp: sub.updatedAt,
-        userName: sub.updater.fullName,
-        userRole: sub.updater.role,
+        userName: sub.updater?.fullName ?? creatorName,
+        userRole: sub.updater?.role ?? creatorRole,
         formName,
         submissionId: sub.id,
         status: sub.status,
@@ -126,9 +128,9 @@ async function buildRecentActivity(limit = 10): Promise<ActivityItem[]> {
       id: `publish-${version.id}`,
       type: "form_published",
       timestamp: version.publishedAt,
-      userName: version.form.creator.fullName,
-      userRole: version.form.creator.role,
-      formName: version.form.name,
+      userName: version.form?.creator?.fullName ?? "Unknown user",
+      userRole: version.form?.creator?.role ?? UserRole.ADMIN,
+      formName: version.form?.name ?? "Unknown form",
     });
   }
 
