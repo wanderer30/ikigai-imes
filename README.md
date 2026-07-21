@@ -1,93 +1,97 @@
-# Digital Paperwork System (Phase 1)
+# Digital Paperwork — Monorepo
 
-Local, offline-first web application for digitizing manufacturing paper forms. Runs entirely on the client's PC with no internet dependency.
+Local/offline manufacturing paperwork app, plus a **Vercel demo** that stores all business data in **session cookies** (nothing retained after the browser session ends).
 
-## Tech Stack
+## Apps
 
-- **Next.js 15** (App Router) + TypeScript
-- **MySQL** (local via XAMPP or similar)
-- **Prisma** ORM
-- **NextAuth.js** (Credentials provider)
-- **Tailwind CSS + shadcn/ui**
-- **react-hook-form + zod**
-- **zustand** (form builder state)
-- **@tanstack/react-table** (records table)
+| Package | Path | Persistence | Deploy |
+|---------|------|-------------|--------|
+| `@mes/local` | [`apps/local`](apps/local) | Prisma → MySQL (dev) or SQLite (`.exe`) | Offline client package |
+| `@mes/demo` | [`apps/demo`](apps/demo) | Session cookies via `@mes/store` | **Vercel** |
+
+## Packages
+
+| Package | Purpose |
+|---------|---------|
+| `@mes/shared` | Shared enums, dynamic-form helpers, date utils |
+| `@mes/store` | `DataStore` contract — `PrismaStore` + `CookieStore` |
+| `@mes/ui` | Shared UI primitives (buttons, inputs, etc.) |
 
 ## Prerequisites
 
-1. **Node.js 20+**
-2. **MySQL** — e.g. [XAMPP](https://www.apachefriends.org/) with MySQL running on `localhost:3306`
-3. Create the database:
+- **Node.js 20+**
+- **pnpm 9+** (`npm i -g pnpm`)
+- **MySQL** (local app only) — e.g. XAMPP on `localhost:3306`
 
-```sql
-CREATE DATABASE digital_paperwork CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-## Setup
+## Setup (local product)
 
 ```bash
-cd digital-paperwork
-npm install
-cp .env.example .env
-# Edit .env if your MySQL credentials differ
-npm run db:setup
-npm run dev
+pnpm install
+cp apps/local/.env.example apps/local/.env.local   # or create manually
+# DATABASE_URL="mysql://root:@localhost:3306/digital_paperwork"
+# AUTH_SECRET="your-random-secret-at-least-32-characters"
+pnpm db:setup
+pnpm dev:local
 ```
 
 Open [http://localhost:3000](http://localhost:3000)
 
-## Default Accounts (seeded)
+## Setup (demo)
+
+```bash
+pnpm install
+# apps/demo/.env.local
+# AUTH_SECRET="your-random-secret-at-least-32-characters"
+pnpm dev:demo
+```
+
+Open [http://localhost:3001](http://localhost:3001)
+
+Demo data lives in **session cookies** only. Closing the browser (or clicking **Reset demo**) clears it. No database required.
+
+### Demo accounts
 
 | Username | Password  | Role          |
 |----------|-----------|---------------|
 | admin    | admin123  | Admin         |
 | user     | user123   | Standard User |
 
-## Phase 1 Features
+## Deploy demo to Vercel
 
-- Local credentials auth (login / logout / route protection)
-- Admin user management (create, edit, activate/deactivate)
-- Generic form builder (fields, types, validation, publish)
-- Dynamic form renderer (react-hook-form + zod from field definitions)
-- Records table (search, filter by status, sort, paginate, edit)
-- All data persists in local MySQL
+1. Import this GitHub repo in Vercel.
+2. Set **Root Directory** to `apps/demo` (or leave repo root and rely on [`apps/demo/vercel.json`](apps/demo/vercel.json) + install from root).
+3. Install command: `pnpm install` (from monorepo root — enable pnpm in Vercel).
+4. Build command: `pnpm --filter @mes/demo build`
+5. Environment variables:
+   - `AUTH_SECRET` — required (32+ random characters)
+   - `AUTH_URL` — optional, set to your production URL (e.g. `https://your-app.vercel.app`)
+6. **Do not** set `DATABASE_URL` for the demo.
 
-## Scripts
+Recommended Vercel project settings when Root Directory = `apps/demo`:
 
-| Command           | Description                    |
-|-------------------|--------------------------------|
-| `npm run dev`     | Start development server       |
-| `npm run build`   | Production build               |
-| `npm run start`   | Start production server        |
-| `npm run db:setup`| Migrate + seed database        |
-| `npm run db:seed` | Re-run seed data               |
+- Framework: Next.js
+- Include files outside root for monorepo (default for pnpm workspaces)
 
-## Local Deployment Test
+## Scripts (repo root)
 
-1. Create a form as **admin**, add fields, publish
-2. Log in as **user**, fill and submit the form
-3. View records, edit a submission, change status
-4. Stop the app (`Ctrl+C`), restart with `npm run dev`
-5. Confirm all data persists
-6. Disconnect from the internet — app continues to work (no external API calls)
-
-## Environment Variables
-
-```env
-DATABASE_URL="mysql://root:@localhost:3306/digital_paperwork"
-AUTH_SECRET="your-random-secret-at-least-32-characters"
-```
+| Command | Description |
+|---------|-------------|
+| `pnpm dev:local` | Local app (MySQL) on :3000 |
+| `pnpm dev:demo` | Cookie demo on :3001 |
+| `pnpm build:local` | Build local / standalone |
+| `pnpm build:demo` | Build Vercel demo |
+| `pnpm db:setup` | Migrate + seed local MySQL |
+| `pnpm exe:build` | Package offline Windows client |
 
 ## Architecture
 
-- Business logic: `src/lib/services/` and `src/lib/validation/`
-- Server actions: `src/lib/actions/`
-- UI components: `src/components/`
-- All DB writes include audit fields (`createdBy`, `createdAt`, `updatedBy`, `updatedAt`)
+```text
+apps/local  → PrismaStore → MySQL / SQLite file
+apps/demo   → CookieStore → session cookies (lz-string chunked)
+                 ↑
+           packages/store DataStore
+```
 
-## Out of Scope (Phase 2+)
+## Default accounts (local seed)
 
-- Process/workflow graphs
-- Prefill from previous submissions
-- Dashboard / audit log
-- File uploads / conditional fields
+Same as demo: `admin` / `admin123`, `user` / `user123`.
