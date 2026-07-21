@@ -190,7 +190,13 @@ function createModelApi(
       }
       if (inc.updater) {
         const u = collection(doc, "user").find((x) => x.id === row.updatedBy);
-        base.updater = u ? parseDates(u) : null;
+        const sel =
+          typeof inc.updater === "object" &&
+          inc.updater &&
+          "select" in (inc.updater as AnyRec)
+            ? ((inc.updater as AnyRec).select as AnyRec)
+            : undefined;
+        base.updater = u ? pickSelect(parseDates(u), sel) : null;
       }
       if (inc.actor) {
         const u = collection(doc, "user").find((x) => x.id === row.actorId);
@@ -198,31 +204,37 @@ function createModelApi(
       }
       if (inc.form) {
         const f = collection(doc, "form").find((x) => x.id === row.formId);
-        const formInc =
-          typeof inc.form === "object" && inc.form && "include" in (inc.form as AnyRec)
-            ? ((inc.form as AnyRec).include as AnyRec)
-            : undefined;
-        base.form = f ? hydrate(f, formInc) : null;
+        if (!f) {
+          base.form = null;
+        } else {
+          const formCfg = inc.form as AnyRec;
+          const formSel =
+            typeof formCfg === "object" && formCfg && "select" in formCfg
+              ? (formCfg.select as AnyRec)
+              : undefined;
+          const formInc =
+            typeof formCfg === "object" && formCfg && "include" in formCfg
+              ? (formCfg.include as AnyRec)
+              : undefined;
+          base.form = hydrate(f, formInc, formSel);
+        }
       }
       if (inc.formVersion) {
         const v = collection(doc, "formVersion").find((x) => x.id === row.formVersionId);
-        const vInc =
-          typeof inc.formVersion === "object" &&
-          inc.formVersion &&
-          "include" in (inc.formVersion as AnyRec)
-            ? ((inc.formVersion as AnyRec).include as AnyRec)
-            : typeof inc.formVersion === "object" &&
-                inc.formVersion &&
-                "select" in (inc.formVersion as AnyRec)
-              ? undefined
+        if (!v) {
+          base.formVersion = null;
+        } else {
+          const versionCfg = inc.formVersion as AnyRec;
+          const vSel =
+            typeof versionCfg === "object" && versionCfg && "select" in versionCfg
+              ? (versionCfg.select as AnyRec)
               : undefined;
-        const vSel =
-          typeof inc.formVersion === "object" &&
-          inc.formVersion &&
-          "select" in (inc.formVersion as AnyRec)
-            ? ((inc.formVersion as AnyRec).select as AnyRec)
-            : undefined;
-        base.formVersion = v ? hydrate(v, vInc, vSel) : null;
+          const vInc =
+            typeof versionCfg === "object" && versionCfg && "include" in versionCfg
+              ? (versionCfg.include as AnyRec)
+              : undefined;
+          base.formVersion = hydrate(v, vInc, vSel);
+        }
       }
       if (inc.field) {
         const f = collection(doc, "formField").find((x) => x.id === row.fieldId);
@@ -607,6 +619,28 @@ function createModelApi(
       return parseDates(removed);
     }
 
+    function applyGroupByOrderTake(results: AnyRec[], groupArgs: AnyRec): AnyRec[] {
+      let ordered = results;
+      if (groupArgs.orderBy) {
+        const orderBy = groupArgs.orderBy as AnyRec;
+        if ("_count" in orderBy && typeof orderBy._count === "object") {
+          const countOrder = orderBy._count as AnyRec;
+          const [[countField, countDir]] = Object.entries(countOrder);
+          ordered = [...ordered].sort((a, b) => {
+            const av = ((a._count as AnyRec)?.[countField] as number) ?? 0;
+            const bv = ((b._count as AnyRec)?.[countField] as number) ?? 0;
+            return countDir === "desc" ? bv - av : av - bv;
+          });
+        } else {
+          ordered = applyOrderBy(ordered, orderBy);
+        }
+      }
+      if (groupArgs.take != null) {
+        ordered = ordered.slice(0, groupArgs.take as number);
+      }
+      return ordered;
+    }
+
     async function groupBy(args: AnyRec): Promise<any[]> {
       const doc = getDoc();
       const rows = collection(doc, model).filter((r) => matchesWhere(r, args.where));
@@ -622,22 +656,25 @@ function createModelApi(
           map.set(key, { row: group, count: 1 });
         }
       }
-      return [...map.values()].map(({ row, count }) => {
-        const countCfg = args._count as AnyRec | undefined;
-        return {
-          ...row,
-          _count: countCfg?._all || countCfg?.all
-            ? { _all: count }
-            : countCfg
-              ? Object.fromEntries(
-                  Object.keys(countCfg).map((k) => [
-                    k === "_all" ? "_all" : k,
-                    count,
-                  ]),
-                )
-              : { _all: count },
-        };
-      });
+      return applyGroupByOrderTake(
+        [...map.values()].map(({ row, count }) => {
+          const countCfg = args._count as AnyRec | undefined;
+          return {
+            ...row,
+            _count: countCfg?._all || countCfg?.all
+              ? { _all: count }
+              : countCfg
+                ? Object.fromEntries(
+                    Object.keys(countCfg).map((k) => [
+                      k === "_all" ? "_all" : k,
+                      count,
+                    ]),
+                  )
+                : { _all: count },
+          };
+        }),
+        args,
+      );
     }
 
     return {
