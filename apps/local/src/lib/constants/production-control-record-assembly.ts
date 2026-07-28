@@ -1,0 +1,176 @@
+export const PCR_ASSEMBLY_FORM_NAME = "Production Control Record (Assembly)";
+
+export const PCR_ASSEMBLY_FILL_PATH = (formId: string) =>
+  `/forms/${formId}/fill/production-control-record-assembly`;
+
+export const ASSEMBLY_PROCESSES = [
+  "PWB Press & Reflector",
+  "Reflector Hand Press",
+  "Range/Inspection",
+  "Range Hand Force",
+  "Visual Inspection",
+] as const;
+
+export const DEFECT_CATEGORIES = [
+  "Finished Goods with defect due to defective/faulty process",
+  "Finished Goods/Conformity process",
+  "Mis-assembly",
+  "Incomplete Parts",
+  "Molding/Evaporation/Position",
+  "Excess Glue",
+  "Lighting NG",
+  "Air Leak NG",
+  "Lens",
+  "Reflector",
+  "Housing",
+  "Extension",
+  "Bulb",
+  "Cord CP",
+  "PWB",
+  "Others 1",
+  "Others 2",
+  "Others 3",
+] as const;
+
+export const FOURM_ITEMS = ["Man", "Machine", "Method", "Material"] as const;
+export const SHIFTS = ["Shift 1", "Shift 2", "Shift 3"] as const;
+export const PARTS_COUNT = 23;
+
+export const YES_NO_VALUES = ["Yes", "No"] as const;
+export type YesNoValue = (typeof YES_NO_VALUES)[number] | "";
+
+export const PROCESS_FIELD_SUFFIXES = [
+  "Number of Workers",
+  "Start Time",
+  "End Time",
+  "Break Time (minutes)",
+  "Completed Quantity",
+  "Defect Quantity",
+  "Total Completed Quantity",
+  "Total Defect Quantity",
+  "Production Inspector",
+] as const;
+
+export type ProcessFieldKey =
+  | "numberOfWorkers"
+  | "startTime"
+  | "endTime"
+  | "breakTimeMinutes"
+  | "completedQuantity"
+  | "defectQuantity"
+  | "totalCompletedQuantity"
+  | "totalDefectQuantity"
+  | "productionInspector";
+
+export const PROCESS_FIELD_KEYS: ProcessFieldKey[] = [
+  "numberOfWorkers",
+  "startTime",
+  "endTime",
+  "breakTimeMinutes",
+  "completedQuantity",
+  "defectQuantity",
+  "totalCompletedQuantity",
+  "totalDefectQuantity",
+  "productionInspector",
+];
+
+const PROCESS_KEY_TO_SUFFIX: Record<ProcessFieldKey, (typeof PROCESS_FIELD_SUFFIXES)[number]> =
+  {
+    numberOfWorkers: "Number of Workers",
+    startTime: "Start Time",
+    endTime: "End Time",
+    breakTimeMinutes: "Break Time (minutes)",
+    completedQuantity: "Completed Quantity",
+    defectQuantity: "Defect Quantity",
+    totalCompletedQuantity: "Total Completed Quantity",
+    totalDefectQuantity: "Total Defect Quantity",
+    productionInspector: "Production Inspector",
+  };
+
+export const PART_FIELD_SUFFIXES = [
+  "Part Name",
+  "Part Number",
+  "Quantity",
+  "Loss Quantity",
+  "Supplier",
+  "Start Lot No.",
+  "Middle Lot No.",
+  "End Lot No.",
+  "Regarding Marking (Bulb Rating)",
+] as const;
+
+export type PartFieldKey =
+  | "partName"
+  | "partNumber"
+  | "quantity"
+  | "lossQuantity"
+  | "supplier"
+  | "startLotNo"
+  | "middleLotNo"
+  | "endLotNo"
+  | "regardingMarking";
+
+export const PART_FIELD_KEYS: PartFieldKey[] = [
+  "partName",
+  "partNumber",
+  "quantity",
+  "lossQuantity",
+  "supplier",
+  "startLotNo",
+  "middleLotNo",
+  "endLotNo",
+  "regardingMarking",
+];
+
+const PART_KEY_TO_SUFFIX: Record<PartFieldKey, (typeof PART_FIELD_SUFFIXES)[number]> = {
+  partName: "Part Name",
+  partNumber: "Part Number",
+  quantity: "Quantity",
+  lossQuantity: "Loss Quantity",
+  supplier: "Supplier",
+  startLotNo: "Start Lot No.",
+  middleLotNo: "Middle Lot No.",
+  endLotNo: "End Lot No.",
+  regardingMarking: "Regarding Marking (Bulb Rating)",
+};
+
+export const PCR_ASSEMBLY_FIELD_LABELS = {
+  moNo: "M.O. No.",
+  creationDate: "Creation Date",
+  productionDate: "Production Date",
+  productionInstruction: "Production Instruction",
+  productionPlanQuantity: "Production Plan Quantity",
+  partName: "Part Name",
+  partNumber: "Part Number",
+  descriptionOfConcessions: "Description of Concessions",
+  concessionDetails: "Concession Details",
+  firstArticleContent: "First Article Content (when 4M Change)",
+  confirmedBy: "Confirmed By (Supervisor)",
+  approvedBy: "Approved By (Manager)",
+  issuedBy: "Issued By (Supervisor/Group Head)",
+} as const;
+
+export function getProcessFieldLabel(
+  process: (typeof ASSEMBLY_PROCESSES)[number],
+  key: ProcessFieldKey,
+): string {
+  return `${process} ${PROCESS_KEY_TO_SUFFIX[key]}`;
+}
+
+export function getDefectCategoryFieldLabel(
+  category: (typeof DEFECT_CATEGORIES)[number],
+  shiftIndex: 1 | 2 | 3,
+): string {
+  return `${category} — Shift ${shiftIndex}`;
+}
+
+export function getPartFieldLabel(partIndex: number, key: PartFieldKey): string {
+  return `Part ${partIndex} ${PART_KEY_TO_SUFFIX[key]}`;
+}
+
+export function getFourMFieldLabel(
+  item: (typeof FOURM_ITEMS)[number],
+  shiftIndex: 1 | 2 | 3,
+): string {
+  return `4M — ${item} — Shift ${shiftIndex}`;
+}
