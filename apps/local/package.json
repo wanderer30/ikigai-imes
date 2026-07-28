@@ -17,6 +17,7 @@
     "seed:molding": "tsx prisma/seeds/molding-tally-sheet.ts",
     "seed:pmcr": "tsx prisma/seeds/parts-manufacturing-control-record.ts",
     "seed:mgmt-board": "tsx prisma/seeds/management-board.ts",
+    "seed:defect-loss": "tsx prisma/seeds/production-daily-defect-loss-report.ts",
     "license:keygen": "tsx tools/keygen.ts",
     "license:fingerprint": "tsx tools/fingerprint-cli.ts",
     "license:issue": "tsx tools/issue-license.ts",

@@ -22,6 +22,7 @@ export default async function ManageFormsPage() {
           return {
             id: form.id,
             name: form.name,
+            department: form.department,
             status: form.status,
             createdAt: form.createdAt,
             creator: form.creator,

@@ -44,6 +44,7 @@ import {
 export type ManageFormRow = {
   id: string;
   name: string;
+  department: string;
   status: FormStatus;
   createdAt: Date;
   creator: { fullName: string };
@@ -204,6 +205,9 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
                 Name
               </TableHead>
               <TableHead className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400">
+                Department
+              </TableHead>
+              <TableHead className="h-9 px-3 text-xs font-normal text-slate-500 dark:text-slate-400">
                 Status
               </TableHead>
               <TableHead className="h-9 px-3 text-center text-xs font-normal text-slate-500 dark:text-slate-400">
@@ -227,7 +231,7 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
             {filteredForms.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={7}
+                  colSpan={8}
                   className="h-24 text-center text-sm text-slate-500 dark:text-slate-400"
                 >
                   No forms match your search or filter.
@@ -247,6 +251,9 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
                   >
                     <TableCell className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                       {form.name}
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5 text-slate-600 dark:text-slate-400">
+                      {form.department}
                     </TableCell>
                     <TableCell className="px-3 py-2.5">
                       <FormStatusBadge status={form.status} />
