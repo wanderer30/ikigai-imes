@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useRef } from "react";
 import {
   ASSEMBLY_PROCESSES,
   DEFECT_CATEGORIES,
@@ -14,7 +15,19 @@ import {
   usePCRAssembly,
   type FormFieldRef,
 } from "@/components/forms/production-control-record-assembly/usePCRAssembly";
+import { SectionAnchor } from "@/components/forms/shared/SectionAnchor";
+import { SectionTabs } from "@/components/forms/shared/SectionTabs";
+import { useSectionTabs } from "@/components/forms/shared/useSectionTabs";
 import { CheckCircle2, Printer } from "lucide-react";
+
+const PCRA_TABS = [
+  { id: "pcra-header", label: "Header" },
+  { id: "pcra-production", label: "Production Results" },
+  { id: "pcra-defects", label: "In-Process Defects" },
+  { id: "pcra-4m", label: "4M & Concessions" },
+  { id: "pcra-parts", label: "Parts List" },
+  { id: "pcra-signoff", label: "Sign-off" },
+] as const;
 
 type PCRAssemblyFormProps = {
   formId: string;
@@ -91,6 +104,10 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
     formState: { errors },
   } = form;
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tabs = useMemo(() => [...PCRA_TABS], []);
+  const { activeTab, scrollToSection } = useSectionTabs(tabs, scrollRef);
+
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
@@ -114,7 +131,7 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="no-print sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           Production Control Record (Assembly)
         </h1>
@@ -132,7 +149,12 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
+      <SectionTabs tabs={tabs} activeTab={activeTab} onTabClick={scrollToSection} />
+
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0"
+      >
         <form
           id="pcr-assembly-form"
           onSubmit={handleSubmit}
@@ -141,8 +163,8 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
             borderClass,
           )}
         >
-          {/* PAGE 1 */}
           <div className="pcr-assembly-page-1">
+            <SectionAnchor id="pcra-header" title="Header">
             <div className={cn("flex items-start justify-between border-b px-4 py-2", borderClass)}>
               <div className="text-xs text-gray-500 dark:text-gray-400">
                 <p className="font-semibold text-gray-700 dark:text-gray-300">STANLEY</p>
@@ -200,7 +222,9 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                 <FieldError message={errors.partNumber?.message} />
               </div>
             </div>
+            </SectionAnchor>
 
+            <SectionAnchor id="pcra-production" title="Production Results">
             {/* Production Results */}
             <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
               PRODUCTION RESULTS
@@ -324,7 +348,9 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                 </tbody>
               </table>
             </div>
+            </SectionAnchor>
 
+            <SectionAnchor id="pcra-defects" title="In-Process Defects">
             {/* In-Process Defects */}
             <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
               QUANTITY OF IN-PROCESS DEFECTS
@@ -367,7 +393,9 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                 </tbody>
               </table>
             </div>
+            </SectionAnchor>
 
+            <SectionAnchor id="pcra-4m" title="4M & Concessions">
             {/* 4M + Concessions */}
             <div className={cn("grid grid-cols-2 border-t", borderClass)}>
               <div className={cn("border-r", borderClass)}>
@@ -454,7 +482,9 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                 </div>
               </div>
             </div>
+            </SectionAnchor>
 
+            <SectionAnchor id="pcra-signoff" title="Sign-off">
             {/* Sign-off */}
             <div className={cn("grid grid-cols-3 border-t text-sm", borderClass)}>
               <div className={cn("border-r p-2", borderClass)}>
@@ -474,10 +504,12 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                 <input className={cellInputClass} {...register("issuedBy")} />
               </div>
             </div>
+            </SectionAnchor>
           </div>
 
           {/* PAGE 2 */}
           <div className="pcr-assembly-page-2 print:break-before-page">
+            <SectionAnchor id="pcra-parts" title="Parts List">
             <div className={cn("flex items-start justify-between border-b px-4 py-2", borderClass)}>
               <div className="text-xs text-gray-500 dark:text-gray-400">
                 <p className="font-semibold text-gray-700 dark:text-gray-300">STANLEY</p>
@@ -575,6 +607,7 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                 </tbody>
               </table>
             </div>
+            </SectionAnchor>
           </div>
         </form>
       </div>

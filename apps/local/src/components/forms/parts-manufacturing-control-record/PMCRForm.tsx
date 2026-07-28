@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useRef } from "react";
 import {
   FOURM_ITEMS,
   MATERIAL_FIELD_KEYS,
@@ -9,7 +10,18 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { usePMCR, type FormFieldRef } from "@/components/forms/parts-manufacturing-control-record/usePMCR";
+import { SectionAnchor } from "@/components/forms/shared/SectionAnchor";
+import { SectionTabs } from "@/components/forms/shared/SectionTabs";
+import { useSectionTabs } from "@/components/forms/shared/useSectionTabs";
 import { CheckCircle2, Printer } from "lucide-react";
+
+const PMCR_TABS = [
+  { id: "pmcr-header", label: "Header" },
+  { id: "pmcr-production", label: "Production Results" },
+  { id: "pmcr-traceability", label: "Traceability" },
+  { id: "pmcr-4m", label: "4M Changes" },
+  { id: "pmcr-signoff", label: "Sign-off" },
+] as const;
 
 type PMCRFormProps = {
   formId: string;
@@ -96,6 +108,10 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
     formState: { errors },
   } = form;
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tabs = useMemo(() => [...PMCR_TABS], []);
+  const { activeTab, scrollToSection } = useSectionTabs(tabs, scrollRef);
+
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
@@ -121,7 +137,7 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="no-print sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           Parts Manufacturing Control Record
         </h1>
@@ -143,7 +159,12 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
+      <SectionTabs tabs={tabs} activeTab={activeTab} onTabClick={scrollToSection} />
+
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0"
+      >
         <form
           id="pmcr-form"
           onSubmit={handleSubmit}
@@ -152,6 +173,7 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
             borderClass,
           )}
         >
+          <SectionAnchor id="pmcr-header" title="Header">
           {/* Title */}
           <div className={cn("flex items-start justify-between border-b px-4 py-2", borderClass)}>
             <div className="text-xs text-gray-500 dark:text-gray-400">
@@ -216,6 +238,9 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
             </div>
           </div>
 
+          </SectionAnchor>
+
+          <SectionAnchor id="pmcr-production" title="Production Results">
           {/* Production Results table */}
           <table className="w-full border-collapse text-sm">
             <thead>
@@ -333,6 +358,9 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
             ))}
           </div>
 
+          </SectionAnchor>
+
+          <SectionAnchor id="pmcr-traceability" title="Traceability">
           {/* Condition / Traceability */}
           <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
             CONDITION / TRACEABILITY
@@ -368,6 +396,9 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
             </tbody>
           </table>
 
+          </SectionAnchor>
+
+          <SectionAnchor id="pmcr-4m" title="4M Changes">
           {/* 4M + Concessions */}
           <div className={cn("grid grid-cols-2 border-t", borderClass)}>
             <div className={cn("border-r", borderClass)}>
@@ -444,6 +475,9 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
             </div>
           </div>
 
+          </SectionAnchor>
+
+          <SectionAnchor id="pmcr-signoff" title="Sign-off">
           {/* Sign-off */}
           <div className={cn("grid grid-cols-2 border-t text-sm", borderClass)}>
             <div className={cn("border-r p-3", borderClass)}>
@@ -463,6 +497,7 @@ export function PMCRForm({ formId, formVersionId, fields }: PMCRFormProps) {
               />
             </div>
           </div>
+          </SectionAnchor>
         </form>
       </div>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useRef } from "react";
 import {
   HOT_MELT_OPTIONS,
   SHIFT_1_SLOTS,
@@ -14,8 +15,18 @@ import {
   type SlotIndex,
   type SlotRowValues,
 } from "@/components/forms/management-board/useManagementBoard";
+import { SectionAnchor } from "@/components/forms/shared/SectionAnchor";
+import { SectionTabs } from "@/components/forms/shared/SectionTabs";
+import { useSectionTabs } from "@/components/forms/shared/useSectionTabs";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Printer } from "lucide-react";
+
+const PMB_TABS = [
+  { id: "pmb-header", label: "Header" },
+  { id: "pmb-shift1", label: "Shift 1" },
+  { id: "pmb-shift2", label: "Shift 2" },
+  { id: "pmb-signoff", label: "Sign-off" },
+] as const;
 
 type ManagementBoardFormProps = {
   formId: string;
@@ -50,6 +61,54 @@ function ReadOnlyValue({
     <div className={cn(readOnlyClass, diff ? differenceClass(value) : undefined)}>
       {display}
     </div>
+  );
+}
+
+function ProductionMonitorTableHead() {
+  return (
+    <thead>
+      <tr className="bg-gray-50 dark:bg-gray-800">
+        <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+          SHIFT
+        </th>
+        <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+          PRODUCTION
+          <br />
+          TIME
+        </th>
+        <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
+          PLAN
+        </th>
+        <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
+          ACTUAL
+        </th>
+        <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
+          DIFFERENCES
+        </th>
+        <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+          DEFECTIVE
+          <br />
+          QTY
+        </th>
+        <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+          REASON FOR
+          <br />
+          DELAY / ADVANCE
+        </th>
+        <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+          HOT MELT
+          <br />
+          CHECK / REFILL
+        </th>
+      </tr>
+      <tr className="bg-gray-50 dark:bg-gray-800">
+        {["Qty", "Sum", "Qty", "Sum", "Diff", "Sum"].map((label, i) => (
+          <th key={i} className={cn("p-1 text-xs font-medium", borderClass)}>
+            {label}
+          </th>
+        ))}
+      </tr>
+    </thead>
   );
 }
 
@@ -173,6 +232,10 @@ export function ManagementBoardForm({
     formState: { errors },
   } = form;
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tabs = useMemo(() => [...PMB_TABS], []);
+  const { activeTab, scrollToSection } = useSectionTabs(tabs, scrollRef);
+
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
@@ -196,7 +259,7 @@ export function ManagementBoardForm({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="no-print sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           Production Management Board
         </h1>
@@ -214,7 +277,12 @@ export function ManagementBoardForm({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
+      <SectionTabs tabs={tabs} activeTab={activeTab} onTabClick={scrollToSection} />
+
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0"
+      >
         <form
           id="management-board-form"
           onSubmit={handleSubmit}
@@ -223,6 +291,7 @@ export function ManagementBoardForm({
             "papyrus-paper",
           )}
         >
+          <SectionAnchor id="pmb-header" title="Header">
           <h2 className="mb-4 text-center text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
             Production Management Board
           </h2>
@@ -308,53 +377,12 @@ export function ManagementBoardForm({
               </tr>
             </tbody>
           </table>
+          </SectionAnchor>
 
-          {/* Production Output Monitor */}
+          <SectionAnchor id="pmb-shift1" title="Shift 1">
           <div className="overflow-x-auto">
             <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
-              <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800">
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    SHIFT
-                  </th>
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    PRODUCTION
-                    <br />
-                    TIME
-                  </th>
-                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
-                    PLAN
-                  </th>
-                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
-                    ACTUAL
-                  </th>
-                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
-                    DIFFERENCES
-                  </th>
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    DEFECTIVE
-                    <br />
-                    QTY
-                  </th>
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    REASON FOR
-                    <br />
-                    DELAY / ADVANCE
-                  </th>
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    HOT MELT
-                    <br />
-                    CHECK / REFILL
-                  </th>
-                </tr>
-                <tr className="bg-gray-50 dark:bg-gray-800">
-                  {["Qty", "Sum", "Qty", "Sum", "Diff", "Sum"].map((label, i) => (
-                    <th key={i} className={cn("p-1 text-xs font-medium", borderClass)}>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+              <ProductionMonitorTableHead />
               <tbody>
                 <ShiftSlotRows
                   shift="shift1Slots"
@@ -363,6 +391,16 @@ export function ManagementBoardForm({
                   computed={computedShift1}
                   register={register}
                 />
+              </tbody>
+            </table>
+          </div>
+          </SectionAnchor>
+
+          <SectionAnchor id="pmb-shift2" title="Shift 2">
+          <div className="overflow-x-auto">
+            <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
+              <ProductionMonitorTableHead />
+              <tbody>
                 <ShiftSlotRows
                   shift="shift2Slots"
                   shiftLabel="2"
@@ -394,7 +432,9 @@ export function ManagementBoardForm({
               </tbody>
             </table>
           </div>
+          </SectionAnchor>
 
+          <SectionAnchor id="pmb-signoff" title="Sign-off">
           {/* Bottom sign-off */}
           <table className={cn("mt-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
@@ -425,6 +465,7 @@ export function ManagementBoardForm({
               </tr>
             </tbody>
           </table>
+          </SectionAnchor>
         </form>
       </div>
     </div>

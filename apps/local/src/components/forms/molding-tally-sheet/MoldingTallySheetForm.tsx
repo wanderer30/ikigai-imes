@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useRef } from "react";
 import { DEFECT_LABELS } from "@/lib/constants/molding-tally-sheet";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,17 @@ import {
   useMoldingTallySheet,
   type FormFieldRef,
 } from "@/components/forms/molding-tally-sheet/useMoldingTallySheet";
+import { SectionAnchor } from "@/components/forms/shared/SectionAnchor";
+import { SectionTabs } from "@/components/forms/shared/SectionTabs";
+import { useSectionTabs } from "@/components/forms/shared/useSectionTabs";
 import { CheckCircle2, Printer } from "lucide-react";
+
+const MTS_TABS = [
+  { id: "mts-header", label: "Header" },
+  { id: "mts-defects", label: "Defects" },
+  { id: "mts-summary", label: "Summary" },
+  { id: "mts-signoff", label: "Sign-off" },
+] as const;
 
 type MoldingTallySheetFormProps = {
   formId: string;
@@ -51,6 +62,10 @@ export function MoldingTallySheetForm({
     formState: { errors },
   } = form;
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tabs = useMemo(() => [...MTS_TABS], []);
+  const { activeTab, scrollToSection } = useSectionTabs(tabs, scrollRef);
+
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
@@ -73,7 +88,7 @@ export function MoldingTallySheetForm({
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Sticky action bar */}
-      <div className="no-print sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Molding Tally Sheet</h1>
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={handleSaveDraft}>
@@ -93,7 +108,12 @@ export function MoldingTallySheetForm({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
+      <SectionTabs tabs={tabs} activeTab={activeTab} onTabClick={scrollToSection} />
+
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0"
+      >
         <form
           id="molding-tally-form"
           onSubmit={handleSubmit}
@@ -102,6 +122,7 @@ export function MoldingTallySheetForm({
             borderClass,
           )}
         >
+          <SectionAnchor id="mts-header" title="Header">
           <div className={cn("border-b px-4 py-3 text-center dark:bg-gray-900", borderClass)}>
             <h2 className="text-lg font-bold text-gray-900 dark:text-gray-300 tracking-wide text-gray-900 dark:text-gray-100">
               MOLDING TALLY SHEET
@@ -204,7 +225,9 @@ export function MoldingTallySheetForm({
             />
             <FieldError message={errors.totalGoodParts?.message} />
           </div>
+          </SectionAnchor>
 
+          <SectionAnchor id="mts-defects" title="In-Process Defects">
           {/* Defects table */}
           <table className="w-full border-collapse text-sm">
             <thead>
@@ -292,7 +315,9 @@ export function MoldingTallySheetForm({
               </tr>
             </tbody>
           </table>
+          </SectionAnchor>
 
+          <SectionAnchor id="mts-summary" title="Summary">
           {/* Summary rows */}
           <div className="space-y-0 border-t border-gray-300 dark:border-gray-600 text-sm">
             <div className="flex items-center gap-3 border-b border-gray-300 dark:border-gray-600 px-4 py-2">
@@ -327,7 +352,9 @@ export function MoldingTallySheetForm({
               />
             </div>
           </div>
+          </SectionAnchor>
 
+          <SectionAnchor id="mts-signoff" title="Sign-off & Wastage">
           {/* Sign-off row */}
           <div className="grid grid-cols-3 gap-4 border-b border-gray-300 dark:border-gray-600 px-4 py-3 text-sm">
             <div>
@@ -370,6 +397,7 @@ export function MoldingTallySheetForm({
               />
             </div>
           </div>
+          </SectionAnchor>
         </form>
       </div>
     </div>
