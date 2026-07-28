@@ -21,20 +21,23 @@ Local/offline manufacturing paperwork app, plus a **Vercel demo** that stores al
 
 - **Node.js 20+**
 - **pnpm 9+** (`npm i -g pnpm`)
-- **MySQL** (local app only) — e.g. XAMPP on `localhost:3306`
+- **Docker Desktop** (recommended for local MySQL) — or any MySQL reachable via `DATABASE_URL`
 
 ## Setup (local product)
 
 ```bash
 pnpm install
-cp apps/local/.env.example apps/local/.env.local   # or create manually
-# DATABASE_URL="mysql://root:@localhost:3306/digital_paperwork"
-# AUTH_SECRET="your-random-secret-at-least-32-characters"
-pnpm db:setup
-pnpm dev:local
+cp apps/local/.env.example apps/local/.env.local
+# First time: start MySQL, migrate, seed
+pnpm setup:local
+# Day-to-day: start MySQL (if needed) + Next.js
+pnpm dev:docker
 ```
 
 Open [http://localhost:3000](http://localhost:3000)
+
+`pnpm setup:local` runs `docker compose up -d --wait`, then Prisma migrate + seed.  
+`pnpm dev:docker` only brings the DB up (waits until healthy) and starts the app.
 
 ## Setup (demo)
 
@@ -76,11 +79,14 @@ Recommended Vercel project settings when Root Directory = `apps/demo`:
 
 | Command | Description |
 |---------|-------------|
-| `pnpm dev:local` | Local app (MySQL) on :3000 |
+| `pnpm setup:local` | Docker MySQL up + migrate + seed (first-time) |
+| `pnpm dev:docker` | Docker MySQL up (wait healthy) + app on :3000 |
+| `pnpm db:up` / `db:down` / `db:logs` | Manage the MySQL container only |
+| `pnpm dev:local` | App only (assumes DB already running) |
 | `pnpm dev:demo` | Cookie demo on :3001 |
 | `pnpm build:local` | Build local / standalone |
 | `pnpm build:demo` | Build Vercel demo |
-| `pnpm db:setup` | Migrate + seed local MySQL |
+| `pnpm db:setup` | Migrate + seed (DB must already be up) |
 | `pnpm exe:build` | Package offline Windows client |
 
 ## Architecture
