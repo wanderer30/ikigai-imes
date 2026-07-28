@@ -197,6 +197,7 @@ async function main() {
     const form = await prisma.form.create({
       data: {
         name: FORM_NAME,
+        department: "Molding",
         description:
           "Parts manufacturing control record for molding production with shift results, traceability, and 4M change tracking.",
         status: FormStatus.PUBLISHED,

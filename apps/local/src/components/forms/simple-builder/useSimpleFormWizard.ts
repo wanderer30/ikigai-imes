@@ -6,6 +6,7 @@ import { FieldType } from "@prisma/client";
 import { toast } from "sonner";
 import { createFormFromSimpleWizardAction } from "@/lib/actions/form.actions";
 import { QUICK_ADD_SUGGESTIONS } from "@/lib/constants/simple-builder";
+import type { FormDepartment } from "@/lib/constants/form-departments";
 
 export type SimpleField = {
   id: string;
@@ -39,6 +40,7 @@ export function useSimpleFormWizard() {
   const [currentStep, setCurrentStep] = useState<SimpleWizardStep>(1);
   const [formName, setFormName] = useState("");
   const [description, setDescription] = useState("");
+  const [department, setDepartment] = useState<FormDepartment>("General");
   const [filledBy, setFilledBy] = useState<FilledBy>("operators");
   const [fields, setFields] = useState<SimpleField[]>([createEmptyField()]);
   const [signoffs, setSignoffs] = useState<string[]>([]);
@@ -266,6 +268,7 @@ export function useSimpleFormWizard() {
       const result = await createFormFromSimpleWizardAction({
         formName: formName.trim(),
         description,
+        department,
         filledBy,
         fields: payloadFields,
         signoffs,
@@ -287,7 +290,7 @@ export function useSimpleFormWizard() {
         router.push(`/forms/${result.data.formId}`);
       }
     },
-    [description, filledBy, formName, payloadFields, router, signoffs, validateStep],
+    [description, department, filledBy, formName, payloadFields, router, signoffs, validateStep],
   );
 
   const saveAsDraft = useCallback(() => submit("DRAFT"), [submit]);
@@ -304,6 +307,11 @@ export function useSimpleFormWizard() {
     setDescription: (v: string) => {
       markDirty();
       setDescription(v);
+    },
+    department,
+    setDepartment: (v: FormDepartment) => {
+      markDirty();
+      setDepartment(v);
     },
     filledBy,
     setFilledBy: (v: FilledBy) => {

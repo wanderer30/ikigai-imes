@@ -79,9 +79,11 @@ export function SimpleFormWizard() {
             <Step1BasicInfo
               formName={wizard.formName}
               description={wizard.description}
+              department={wizard.department}
               filledBy={wizard.filledBy}
               onFormNameChange={wizard.setFormName}
               onDescriptionChange={wizard.setDescription}
+              onDepartmentChange={wizard.setDepartment}
               onFilledByChange={wizard.setFilledBy}
               onNext={wizard.nextStep}
             />

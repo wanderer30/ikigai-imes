@@ -13,6 +13,7 @@ export type SimpleWizardFieldInput = {
 export type CreateSimpleWizardInput = {
   formName: string;
   description: string;
+  department: "Molding" | "Assembly" | "General";
   filledBy: "operators" | "supervisors" | "both";
   fields: SimpleWizardFieldInput[];
   signoffs: string[];
@@ -101,6 +102,7 @@ export async function createFormFromSimpleWizard(
     data: {
       name: data.formName.trim(),
       description: buildDescription(data.description, data.filledBy),
+      department: data.department,
       status,
       createdBy: userId,
       versions: {

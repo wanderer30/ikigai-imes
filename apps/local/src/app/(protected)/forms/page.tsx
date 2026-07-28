@@ -1,11 +1,10 @@
 import { FileText } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { listPublishedFormsForFill } from "@/lib/services/form.service";
-import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { surfaces } from "@/lib/ui/theme";
 import { cn } from "@/lib/utils";
-import { ButtonLink } from "@/components/ui/button-link";
+import { FillFormsClient } from "@/components/forms/fill-forms-client";
 
 export default async function FormsPage() {
   await requireAuth();
@@ -13,7 +12,7 @@ export default async function FormsPage() {
 
   return (
     <PageContent>
-      <AppHeader description="Select a published form to fill out and submit" />
+      <AppHeader description="Build, fill, and manage digital forms" />
       {publishedForms.length === 0 ? (
         <div
           className={cn(
@@ -32,27 +31,7 @@ export default async function FormsPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {publishedForms.map((form) => (
-            <div key={form.id} className={cn("rounded-lg p-5", surfaces.card)}>
-              <h2 className="mb-2 font-medium text-slate-900 dark:text-slate-100">{form.name}</h2>
-              {form.description ? (
-                <p className="mb-4 line-clamp-2 text-sm text-slate-500 dark:text-slate-400">
-                  {form.description}
-                </p>
-              ) : (
-                <div className="mb-4" />
-              )}
-              <ButtonLink
-                className="w-full"
-                href={getDedicatedFillPath(form.name, form.id) ?? `/forms/${form.id}/fill`}
-              >
-                <FileText className="mr-2 h-4 w-4" />
-                Fill Form
-              </ButtonLink>
-            </div>
-          ))}
-        </div>
+        <FillFormsClient forms={publishedForms} />
       )}
     </PageContent>
   );

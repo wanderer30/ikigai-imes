@@ -49,6 +49,7 @@ export async function listPublishedFormsForFill() {
       id: true,
       name: true,
       description: true,
+      department: true,
     },
   });
 }
@@ -206,6 +207,7 @@ export async function createForm(input: CreateFormInput, userId: string) {
     data: {
       name: data.name,
       description: data.description ?? null,
+      department: data.department ?? "General",
       createdBy: userId,
       status: FormStatus.DRAFT,
       versions: {
@@ -256,6 +258,7 @@ export async function saveFormDraft(formId: string, input: UpdateFormInput) {
       data: {
         name: data.name,
         description: data.description ?? null,
+        department: data.department ?? "General",
         updatedAt: new Date(),
       },
     });
@@ -394,6 +397,7 @@ export async function createFormFromTemplate(
 ): Promise<{ formId: string }> {
   let formName: string;
   let sections: FormSectionInput[];
+  let department = "General";
 
   if (options.sourceFormId) {
     const published = await getPublishedFormVersion(options.sourceFormId);
@@ -402,6 +406,7 @@ export async function createFormFromTemplate(
     }
 
     formName = options.formName ?? `Copy of ${published.form.name}`;
+    department = published.form.department ?? "General";
     sections = stripSectionIdsForCopy(groupVersionIntoSections(published.version));
   } else {
     const template = getFormTemplateById(options.templateId ?? "blank");
@@ -417,6 +422,7 @@ export async function createFormFromTemplate(
     data: {
       name: formName,
       description: null,
+      department,
       createdBy: userId,
       status: FormStatus.DRAFT,
       versions: {

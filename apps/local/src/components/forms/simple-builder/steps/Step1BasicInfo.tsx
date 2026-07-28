@@ -1,6 +1,8 @@
 "use client";
 
 import type { FilledBy } from "@/components/forms/simple-builder/useSimpleFormWizard";
+import type { FormDepartment } from "@/lib/constants/form-departments";
+import { FORM_DEPARTMENTS } from "@/lib/constants/form-departments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,9 +13,11 @@ import { ClipboardList } from "lucide-react";
 type Step1BasicInfoProps = {
   formName: string;
   description: string;
+  department: FormDepartment;
   filledBy: FilledBy;
   onFormNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
+  onDepartmentChange: (value: FormDepartment) => void;
   onFilledByChange: (value: FilledBy) => void;
   onNext: () => void;
 };
@@ -27,9 +31,11 @@ const FILLED_BY_OPTIONS: { value: FilledBy; label: string }[] = [
 export function Step1BasicInfo({
   formName,
   description,
+  department,
   filledBy,
   onFormNameChange,
   onDescriptionChange,
+  onDepartmentChange,
   onFilledByChange,
   onNext,
 }: Step1BasicInfoProps) {
@@ -70,6 +76,33 @@ export function Step1BasicInfo({
           rows={3}
         />
       </div>
+
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium text-foreground">
+          What department is this form for?
+        </legend>
+        {FORM_DEPARTMENTS.map((opt) => (
+          <label
+            key={opt}
+            className={cn(
+              "flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-colors",
+              department === opt
+                ? "border-primary bg-primary/5"
+                : "border-border hover:bg-muted/50",
+            )}
+          >
+            <input
+              type="radio"
+              name="form-department"
+              value={opt}
+              checked={department === opt}
+              onChange={() => onDepartmentChange(opt)}
+              className="size-4 accent-primary"
+            />
+            <span className="text-sm">{opt}</span>
+          </label>
+        ))}
+      </fieldset>
 
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-foreground">Who fills this out?</legend>

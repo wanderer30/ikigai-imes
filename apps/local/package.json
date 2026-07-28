@@ -19,6 +19,7 @@
     "seed:mgmt-board": "tsx prisma/seeds/management-board.ts",
     "seed:defect-loss": "tsx prisma/seeds/production-daily-defect-loss-report.ts",
     "seed:pcr-assembly": "tsx prisma/seeds/production-control-record-assembly.ts",
+    "seed:departments": "tsx prisma/seeds/update-form-departments.ts",
     "license:keygen": "tsx tools/keygen.ts",
     "license:fingerprint": "tsx tools/fingerprint-cli.ts",
     "license:issue": "tsx tools/issue-license.ts",

@@ -1,5 +1,7 @@
 import { FieldType } from "@prisma/client";
 import { create } from "zustand";
+import type { FormDepartment } from "@/lib/constants/form-departments";
+import { normalizeFormDepartment } from "@/lib/constants/form-departments";
 import type { FormFieldInput, FormSectionInput } from "@/lib/validation/form.schema";
 
 export type BuilderField = FormFieldInput & { clientId: string };
@@ -15,9 +17,11 @@ export type BuilderSection = {
 type FormBuilderState = {
   name: string;
   description: string;
+  department: FormDepartment;
   sections: BuilderSection[];
   setName: (name: string) => void;
   setDescription: (description: string) => void;
+  setDepartment: (department: FormDepartment) => void;
   setSections: (sections: BuilderSection[]) => void;
   addSection: () => void;
   removeSection: (sectionId: string) => void;
@@ -34,12 +38,14 @@ type FormBuilderState = {
   loadFromForm: (data: {
     name: string;
     description: string | null;
+    department?: string | null;
     sections: FormSectionInput[];
   }) => void;
   reset: () => void;
   toPayload: () => {
     name: string;
     description: string | null;
+    department: FormDepartment;
     sections: FormSectionInput[];
   };
 };
@@ -94,10 +100,12 @@ function findSection(sections: BuilderSection[], sectionId: string) {
 export const useFormBuilderStore = create<FormBuilderState>((set, get) => ({
   name: "",
   description: "",
+  department: "General",
   sections: [createDefaultSection(0)],
 
   setName: (name) => set({ name }),
   setDescription: (description) => set({ description }),
+  setDepartment: (department) => set({ department }),
 
   setSections: (sections) => set({ sections: reindexSections(sections) }),
 
@@ -287,6 +295,7 @@ export const useFormBuilderStore = create<FormBuilderState>((set, get) => ({
     set({
       name: data.name,
       description: data.description ?? "",
+      department: normalizeFormDepartment(data.department),
       sections: reindexSections(sections),
     });
   },
@@ -297,6 +306,7 @@ export const useFormBuilderStore = create<FormBuilderState>((set, get) => ({
     set({
       name: "",
       description: "",
+      department: "General",
       sections: [createDefaultSection(0)],
     });
   },
@@ -306,6 +316,7 @@ export const useFormBuilderStore = create<FormBuilderState>((set, get) => ({
     return {
       name: state.name,
       description: state.description || null,
+      department: state.department,
       sections: reindexSections(state.sections).map((section) => ({
         id: isClientGeneratedId(section.clientId, "section") ? undefined : section.clientId,
         title: section.title,

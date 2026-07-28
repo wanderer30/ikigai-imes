@@ -1,5 +1,8 @@
 import { FieldType } from "@prisma/client";
 import { z } from "zod";
+import { FORM_DEPARTMENTS } from "@/lib/constants/form-departments";
+
+export const formDepartmentSchema = z.enum(FORM_DEPARTMENTS);
 
 export const fieldOptionSchema = z.object({
   id: z.string().optional(),
@@ -38,6 +41,7 @@ export const formSectionSchema = z.object({
 export const createFormSchema = z.object({
   name: z.string().min(1, "Form name is required").max(200),
   description: z.string().max(1000).optional().nullable(),
+  department: formDepartmentSchema.optional(),
 });
 
 export const updateFormSchema = createFormSchema.extend({

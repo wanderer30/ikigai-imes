@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formStatusLabels } from "@/lib/constants";
+import { FORM_DEPARTMENTS, normalizeFormDepartment, type FormDepartment } from "@/lib/constants/form-departments";
 import { getDedicatedFillPath } from "@/lib/constants/form-routing";
 import { cn } from "@/lib/utils";
 import { surfaces } from "@/lib/ui/theme";
@@ -58,11 +59,17 @@ type ManageFormsClientProps = {
 };
 
 type StatusFilter = FormStatus | "ALL";
+type DepartmentFilter = "ALL" | FormDepartment;
 
 const FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "ALL", label: "All" },
   { value: FormStatus.PUBLISHED, label: "Published" },
   { value: FormStatus.DRAFT, label: "Draft" },
+];
+
+const DEPARTMENT_FILTER_OPTIONS: { value: DepartmentFilter; label: string }[] = [
+  { value: "ALL", label: "All Departments" },
+  ...FORM_DEPARTMENTS.map((dept) => ({ value: dept, label: dept })),
 ];
 
 function FormStatusBadge({ status }: { status: FormStatus }) {
@@ -77,6 +84,7 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [departmentFilter, setDepartmentFilter] = useState<DepartmentFilter>("ALL");
   const [formToDelete, setFormToDelete] = useState<ManageFormRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -84,15 +92,24 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
     return forms.filter((form) => {
       const matchesSearch = form.name.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === "ALL" || form.status === statusFilter;
-      return matchesSearch && matchesStatus;
+      const matchesDepartment =
+        departmentFilter === "ALL" ||
+        normalizeFormDepartment(form.department) === departmentFilter;
+      return matchesSearch && matchesStatus && matchesDepartment;
     });
-  }, [forms, search, statusFilter]);
+  }, [forms, search, statusFilter, departmentFilter]);
 
   const counts = useMemo(
     () => ({
       all: forms.length,
       published: forms.filter((f) => f.status === FormStatus.PUBLISHED).length,
       draft: forms.filter((f) => f.status === FormStatus.DRAFT).length,
+      departments: Object.fromEntries(
+        FORM_DEPARTMENTS.map((dept) => [
+          dept,
+          forms.filter((f) => normalizeFormDepartment(f.department) === dept).length,
+        ]),
+      ) as Record<FormDepartment, number>,
     }),
     [forms],
   );
@@ -160,6 +177,41 @@ export function ManageFormsClient({ forms }: ManageFormsClientProps) {
                   key={opt.value}
                   type="button"
                   onClick={() => setStatusFilter(opt.value)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800",
+                  )}
+                >
+                  {opt.label}
+                  <span
+                    className={cn(
+                      "rounded px-1 text-[10px] font-semibold",
+                      active
+                        ? "bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900"
+                        : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {DEPARTMENT_FILTER_OPTIONS.map((opt) => {
+              const count =
+                opt.value === "ALL"
+                  ? counts.all
+                  : counts.departments[opt.value as FormDepartment];
+              const active = departmentFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setDepartmentFilter(opt.value)}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
                     active

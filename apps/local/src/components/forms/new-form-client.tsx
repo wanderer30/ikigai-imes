@@ -24,6 +24,7 @@ export function NewFormClient() {
     const result = await createFormAction({
       name: name.trim(),
       description: null,
+      department: "General",
     });
 
     setLoading(false);

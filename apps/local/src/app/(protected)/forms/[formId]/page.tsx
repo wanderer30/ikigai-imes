@@ -39,6 +39,7 @@ export default async function FormBuilderPage({ params }: PageProps) {
       initialData={{
         name: form.name,
         description: form.description,
+        department: form.department,
         sections,
       }}
     />
