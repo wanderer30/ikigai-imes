@@ -7,20 +7,22 @@ import {
   normalizeFormDepartment,
   type FormDepartment,
 } from "@/lib/constants/form-departments";
-import {
-  FormDepartmentGroup,
-  type FillFormItem,
-} from "@/components/forms/FormDepartmentGroup";
+import { DepartmentGroupPanel } from "@/components/forms/DepartmentGroupPanel";
+import { GeneralFormDepartmentGroup } from "@/components/forms/FormDepartmentGroup";
+import type { FillFormListItem } from "@/lib/services/form.service";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { surfaces } from "@/lib/ui/theme";
 
 type FillFormsClientProps = {
-  forms: FillFormItem[];
+  forms: FillFormListItem[];
+  defectLossPrefillValues?: Record<string, string>;
 };
 
-function groupByDepartment(forms: FillFormItem[]): Record<FormDepartment, FillFormItem[]> {
-  const grouped: Record<FormDepartment, FillFormItem[]> = {
+function groupByDepartment(
+  forms: FillFormListItem[],
+): Record<FormDepartment, FillFormListItem[]> {
+  const grouped: Record<FormDepartment, FillFormListItem[]> = {
     Molding: [],
     Assembly: [],
     General: [],
@@ -33,7 +35,7 @@ function groupByDepartment(forms: FillFormItem[]): Record<FormDepartment, FillFo
   return grouped;
 }
 
-export function FillFormsClient({ forms }: FillFormsClientProps) {
+export function FillFormsClient({ forms, defectLossPrefillValues }: FillFormsClientProps) {
   const [search, setSearch] = useState("");
 
   const filteredForms = useMemo(() => {
@@ -48,8 +50,7 @@ export function FillFormsClient({ forms }: FillFormsClientProps) {
 
   const groupsWithForms = FORM_DEPARTMENTS.filter((dept) => grouped[dept].length > 0);
   const totalGroupsWithForms = FORM_DEPARTMENTS.filter((dept) => allGrouped[dept].length > 0);
-  const showHeaders =
-    search.trim() !== "" || totalGroupsWithForms.length > 1;
+  const showHeaders = search.trim() !== "" || totalGroupsWithForms.length > 1;
 
   if (forms.length === 0) {
     return null;
@@ -83,14 +84,29 @@ export function FillFormsClient({ forms }: FillFormsClientProps) {
         </div>
       ) : (
         <div className="space-y-10">
-          {groupsWithForms.map((department) => (
-            <FormDepartmentGroup
-              key={department}
-              department={department}
-              forms={grouped[department]}
-              showHeader={showHeaders}
-            />
-          ))}
+          {groupsWithForms.map((department) => {
+            const departmentForms = grouped[department];
+
+            if (department === "General") {
+              return (
+                <GeneralFormDepartmentGroup
+                  key={department}
+                  forms={departmentForms}
+                  showHeader={showHeaders}
+                />
+              );
+            }
+
+            return (
+              <DepartmentGroupPanel
+                key={department}
+                department={department}
+                forms={departmentForms}
+                showHeader={showHeaders}
+                defectLossPrefillValues={defectLossPrefillValues}
+              />
+            );
+          })}
         </div>
       )}
     </div>

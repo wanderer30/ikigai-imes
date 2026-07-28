@@ -40,9 +40,21 @@ export async function listForms() {
   });
 }
 
-/** Lightweight list for the Fill Forms page — no version/field counts. */
-export async function listPublishedFormsForFill() {
-  return db.form.findMany({
+/** Published forms for the Fill Forms page with latest version + field refs. */
+export type FillFormListItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  department: string;
+  latestVersion: {
+    id: string;
+    versionNumber: number;
+  };
+  fields: { id: string; label: string }[];
+};
+
+export async function listPublishedFormsForFill(): Promise<FillFormListItem[]> {
+  const forms = await db.form.findMany({
     where: { status: FormStatus.PUBLISHED },
     orderBy: { name: "asc" },
     select: {
@@ -50,8 +62,38 @@ export async function listPublishedFormsForFill() {
       name: true,
       description: true,
       department: true,
+      versions: {
+        where: { publishedAt: { not: null } },
+        orderBy: { versionNumber: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          versionNumber: true,
+          fields: {
+            orderBy: { order: "asc" },
+            select: { id: true, label: true },
+          },
+        },
+      },
     },
   });
+
+  return forms
+    .filter((form) => form.versions.length > 0)
+    .map((form) => {
+      const version = form.versions[0]!;
+      return {
+        id: form.id,
+        name: form.name,
+        description: form.description,
+        department: form.department,
+        latestVersion: {
+          id: version.id,
+          versionNumber: version.versionNumber,
+        },
+        fields: version.fields,
+      };
+    });
 }
 
 /** Dedicated fill pages only need field id + label. */

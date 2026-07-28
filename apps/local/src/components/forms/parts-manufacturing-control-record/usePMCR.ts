@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
+import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
   FOURM_ITEMS,
   MATERIAL_FIELD_KEYS,
@@ -362,6 +363,7 @@ export function usePMCR({ formId, formVersionId, fields }: UsePMCRProps) {
       }
 
       localStorage.removeItem(draftStorageKey(formId));
+      markFormSubmittedInSession(formId);
       setIsSuccess(true);
       toast.success("Parts Manufacturing Control Record submitted successfully");
     } catch (error) {

@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
+import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
   ASSEMBLY_PROCESSES,
   DEFECT_CATEGORIES,
@@ -446,6 +447,7 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
       }
 
       localStorage.removeItem(draftStorageKey(formId));
+      markFormSubmittedInSession(formId);
       setIsSuccess(true);
       toast.success("Production Control Record (Assembly) submitted successfully");
     } catch (error) {

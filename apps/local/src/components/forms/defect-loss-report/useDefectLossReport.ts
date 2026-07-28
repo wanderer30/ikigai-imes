@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
+import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
   FG_ROWS,
   HEADER_FIELD_LABELS,
@@ -386,6 +387,7 @@ export function useDefectLossReport({
       }
 
       localStorage.removeItem(draftStorageKey(formId));
+      markFormSubmittedInSession(formId);
       setIsSuccess(true);
       toast.success("Production Daily Defect Loss Report submitted successfully");
     } catch (error) {

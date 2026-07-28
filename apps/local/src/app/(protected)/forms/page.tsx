@@ -1,14 +1,18 @@
 import { FileText } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { listPublishedFormsForFill } from "@/lib/services/form.service";
+import { getDefectLossReportPrefillValues } from "@/lib/services/defect-loss-report.service";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { surfaces } from "@/lib/ui/theme";
 import { cn } from "@/lib/utils";
 import { FillFormsClient } from "@/components/forms/fill-forms-client";
 
 export default async function FormsPage() {
-  await requireAuth();
-  const publishedForms = await listPublishedFormsForFill();
+  const session = await requireAuth();
+  const [publishedForms, defectLossPrefillValues] = await Promise.all([
+    listPublishedFormsForFill(),
+    getDefectLossReportPrefillValues(session.user.id),
+  ]);
 
   return (
     <PageContent>
@@ -31,7 +35,10 @@ export default async function FormsPage() {
           </p>
         </div>
       ) : (
-        <FillFormsClient forms={publishedForms} />
+        <FillFormsClient
+          forms={publishedForms}
+          defectLossPrefillValues={defectLossPrefillValues}
+        />
       )}
     </PageContent>
   );

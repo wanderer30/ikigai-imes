@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
+import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
   DEFECT_LABELS,
   DEFAULT_PERIOD_HEADERS,
@@ -285,6 +286,7 @@ export function useMoldingTallySheet({
       }
 
       localStorage.removeItem(draftStorageKey(formId));
+      markFormSubmittedInSession(formId);
       setIsSuccess(true);
       toast.success("Molding Tally Sheet submitted successfully");
     } catch (error) {
