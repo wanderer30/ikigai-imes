@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo, useRef } from "react";
 import { DEFECT_CODES, FG_ROWS, IP_ROWS } from "@/lib/constants/defect-loss-report";
 import { cn } from "@/lib/utils";
 import {
@@ -8,18 +7,9 @@ import {
   useDefectLossReport,
   type FormFieldRef,
 } from "@/components/forms/defect-loss-report/useDefectLossReport";
-import { SectionAnchor } from "@/components/forms/shared/SectionAnchor";
-import { SectionTabs } from "@/components/forms/shared/SectionTabs";
-import { useSectionTabs } from "@/components/forms/shared/useSectionTabs";
+import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Info, Printer } from "lucide-react";
-
-const DLR_TABS = [
-  { id: "dlr-header", label: "Header" },
-  { id: "dlr-finished", label: "Finished Goods" },
-  { id: "dlr-inprocess", label: "In-Process Parts" },
-  { id: "dlr-signoff", label: "Sign-off" },
-] as const;
 
 type DefectLossReportFormProps = {
   formId: string;
@@ -155,10 +145,6 @@ export function DefectLossReportForm({
     formState: { errors },
   } = form;
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const tabs = useMemo(() => [...DLR_TABS], []);
-  const { activeTab, scrollToSection } = useSectionTabs(tabs, scrollRef);
-
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
@@ -200,12 +186,7 @@ export function DefectLossReportForm({
         </div>
       </div>
 
-      <SectionTabs tabs={tabs} activeTab={activeTab} onTabClick={scrollToSection} />
-
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0"
-      >
+      <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
         {prefillApplied ? (
           <div className="mx-auto mb-4 flex max-w-[1100px] items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
             <Info className="mt-0.5 size-4 shrink-0" />
@@ -230,7 +211,7 @@ export function DefectLossReportForm({
             ))}
           </datalist>
 
-          <SectionAnchor id="dlr-header" title="Header">
+          <SectionDivider title="Header" />
           {/* Header */}
           <table className={cn("mb-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
@@ -326,9 +307,8 @@ export function DefectLossReportForm({
               If reject type not listed, select OTH-Other and specify.
             </p>
           </div>
-          </SectionAnchor>
 
-          <SectionAnchor id="dlr-finished" title="Finished Goods">
+          <SectionDivider title="Finished Goods" />
           <DefectTableSection
             title="I. Finished Goods"
             sectionKey="fgRows"
@@ -336,9 +316,8 @@ export function DefectLossReportForm({
             overallTotal={fgOverallTotal}
             register={register}
           />
-          </SectionAnchor>
 
-          <SectionAnchor id="dlr-inprocess" title="In-Process Parts">
+          <SectionDivider title="In-Process Parts" />
           <DefectTableSection
             title="II. In-Process Parts"
             sectionKey="ipRows"
@@ -346,9 +325,8 @@ export function DefectLossReportForm({
             overallTotal={ipOverallTotal}
             register={register}
           />
-          </SectionAnchor>
 
-          <SectionAnchor id="dlr-signoff" title="Sign-off">
+          <SectionDivider title="Sign-off" />
           {/* Sign-off */}
           <table className={cn("mt-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
@@ -395,7 +373,6 @@ export function DefectLossReportForm({
               </tr>
             </tbody>
           </table>
-          </SectionAnchor>
         </form>
       </div>
     </div>

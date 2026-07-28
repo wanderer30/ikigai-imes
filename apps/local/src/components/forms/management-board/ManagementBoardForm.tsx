@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo, useRef } from "react";
 import {
   HOT_MELT_OPTIONS,
   SHIFT_1_SLOTS,
@@ -15,18 +14,9 @@ import {
   type SlotIndex,
   type SlotRowValues,
 } from "@/components/forms/management-board/useManagementBoard";
-import { SectionAnchor } from "@/components/forms/shared/SectionAnchor";
-import { SectionTabs } from "@/components/forms/shared/SectionTabs";
-import { useSectionTabs } from "@/components/forms/shared/useSectionTabs";
+import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Printer } from "lucide-react";
-
-const PMB_TABS = [
-  { id: "pmb-header", label: "Header" },
-  { id: "pmb-shift1", label: "Shift 1" },
-  { id: "pmb-shift2", label: "Shift 2" },
-  { id: "pmb-signoff", label: "Sign-off" },
-] as const;
 
 type ManagementBoardFormProps = {
   formId: string;
@@ -232,10 +222,6 @@ export function ManagementBoardForm({
     formState: { errors },
   } = form;
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const tabs = useMemo(() => [...PMB_TABS], []);
-  const { activeTab, scrollToSection } = useSectionTabs(tabs, scrollRef);
-
   if (isSuccess) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
@@ -277,12 +263,7 @@ export function ManagementBoardForm({
         </div>
       </div>
 
-      <SectionTabs tabs={tabs} activeTab={activeTab} onTabClick={scrollToSection} />
-
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0"
-      >
+      <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
         <form
           id="management-board-form"
           onSubmit={handleSubmit}
@@ -291,7 +272,7 @@ export function ManagementBoardForm({
             "papyrus-paper",
           )}
         >
-          <SectionAnchor id="pmb-header" title="Header">
+          <SectionDivider title="Header" />
           <h2 className="mb-4 text-center text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
             Production Management Board
           </h2>
@@ -377,9 +358,8 @@ export function ManagementBoardForm({
               </tr>
             </tbody>
           </table>
-          </SectionAnchor>
 
-          <SectionAnchor id="pmb-shift1" title="Shift 1">
+          <SectionDivider title="Shift 1" />
           <div className="overflow-x-auto">
             <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
               <ProductionMonitorTableHead />
@@ -394,9 +374,8 @@ export function ManagementBoardForm({
               </tbody>
             </table>
           </div>
-          </SectionAnchor>
 
-          <SectionAnchor id="pmb-shift2" title="Shift 2">
+          <SectionDivider title="Shift 2" />
           <div className="overflow-x-auto">
             <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
               <ProductionMonitorTableHead />
@@ -432,9 +411,8 @@ export function ManagementBoardForm({
               </tbody>
             </table>
           </div>
-          </SectionAnchor>
 
-          <SectionAnchor id="pmb-signoff" title="Sign-off">
+          <SectionDivider title="Sign-off" />
           {/* Bottom sign-off */}
           <table className={cn("mt-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
@@ -465,7 +443,6 @@ export function ManagementBoardForm({
               </tr>
             </tbody>
           </table>
-          </SectionAnchor>
         </form>
       </div>
     </div>
