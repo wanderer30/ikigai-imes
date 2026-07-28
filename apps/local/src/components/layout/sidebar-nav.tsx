@@ -7,12 +7,19 @@ import {
   BarChart2,
   ClipboardList,
   ClipboardPen,
+  Factory,
   LayoutDashboard,
   LogOut,
   ScrollText,
   Settings2,
   Users,
+  Wrench,
 } from "lucide-react";
+import {
+  DEPARTMENT_ROUTE_SLUGS,
+  type FormDepartment,
+} from "@/lib/constants/form-departments";
+import { CollapsibleNavItem } from "@/components/layout/CollapsibleNavItem";
 import { cn } from "@/lib/utils";
 import { userRoleLabels } from "@/lib/constants";
 import { signOutAction } from "@/lib/actions/auth.actions";
@@ -28,7 +35,32 @@ type NavItemConfig = {
   comingSoon?: boolean;
 };
 
-const allNavItems: NavItemConfig[] = [
+const fillFormsChildConfig: Record<
+  FormDepartment,
+  {
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    activePatterns: RegExp[];
+  }
+> = {
+  Assembly: {
+    label: "Assembly",
+    icon: Wrench,
+    activePatterns: [/^\/forms\/assembly/],
+  },
+  Molding: {
+    label: "Molding",
+    icon: Factory,
+    activePatterns: [/^\/forms\/molding/],
+  },
+  General: {
+    label: "Other Forms",
+    icon: ClipboardList,
+    activePatterns: [/^\/forms\/general/],
+  },
+};
+
+const primaryNavItems: NavItemConfig[] = [
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -37,19 +69,15 @@ const allNavItems: NavItemConfig[] = [
     activePatterns: [/^\/dashboard/],
   },
   {
-    label: "Fill Forms",
-    href: "/forms",
-    icon: ClipboardPen,
-    roles: [UserRole.ADMIN, UserRole.STANDARD_USER],
-    activePatterns: [/^\/forms$/, /^\/forms\/[^/]+\/fill/],
-  },
-  {
     label: "Records",
     href: "/records",
     icon: ClipboardList,
     roles: [UserRole.ADMIN, UserRole.STANDARD_USER],
     activePatterns: [/^\/records/],
   },
+];
+
+const adminNavItems: NavItemConfig[] = [
   {
     label: "Manage Forms",
     href: "/forms/manage",
@@ -57,7 +85,7 @@ const allNavItems: NavItemConfig[] = [
     roles: [UserRole.ADMIN],
     activePatterns: [
       /^\/forms\/new/,
-      /^\/forms\/[^/]+$/,
+      /^\/forms\/(?!assembly|molding|general|manage|new)[^/]+$/,
       /^\/forms\/[^/]+\/records/,
       /^\/forms\/manage/,
     ],
@@ -85,9 +113,15 @@ const allNavItems: NavItemConfig[] = [
   },
 ];
 
+const fillFormsParentActivePatterns = [
+  /^\/forms\/(assembly|molding|general)/,
+  /^\/forms\/[^/]+\/fill/,
+];
+
 type SidebarNavProps = {
   userRole: UserRole;
   userName: string;
+  availableDepartments?: FormDepartment[];
   collapsed?: boolean;
   onNavigate?: () => void;
   className?: string;
@@ -109,15 +143,26 @@ function isNavItemActive(pathname: string, item: NavItemConfig) {
 export function SidebarNav({
   userRole,
   userName,
+  availableDepartments = ["Assembly", "Molding"],
   collapsed = false,
   onNavigate,
   className,
 }: SidebarNavProps) {
   const pathname = usePathname();
-  const navItems = allNavItems.filter((item) => item.roles.includes(userRole));
 
-  const recordsIndex = navItems.findIndex((item) => item.label === "Records");
-  const manageFormsIndex = navItems.findIndex((item) => item.label === "Manage Forms");
+  const fillFormsChildren = availableDepartments.map((department) => {
+    const config = fillFormsChildConfig[department];
+    return {
+      ...config,
+      href: `/forms/${DEPARTMENT_ROUTE_SLUGS[department]}`,
+    };
+  });
+
+  const primaryItems = primaryNavItems.filter((item) => item.roles.includes(userRole));
+  const adminItems = adminNavItems.filter((item) => item.roles.includes(userRole));
+  const showFillForms = [UserRole.ADMIN, UserRole.STANDARD_USER].includes(userRole);
+  const dashboardItem = primaryItems.find((item) => item.label === "Dashboard");
+  const recordsItem = primaryItems.find((item) => item.label === "Records");
 
   return (
     <div className={cn("flex h-full flex-col text-white", className)}>
@@ -138,58 +183,50 @@ export function SidebarNav({
 
       <nav className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2" : "px-3")}>
         <div className="space-y-1">
-          {navItems.map((item, index) => {
-            const Icon = item.icon;
-            const active = !item.disabled && isNavItemActive(pathname, item);
-            const showDividerAfter =
-              index === recordsIndex && manageFormsIndex > recordsIndex;
+          {dashboardItem ? (
+            <NavLinkItem
+              item={dashboardItem}
+              pathname={pathname}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          ) : null}
 
-            const itemClass = cn(
-              "flex items-center rounded-md text-sm transition-colors duration-150",
-              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5",
-              item.disabled
-                ? "cursor-not-allowed text-white/35"
-                : active
-                  ? "bg-white/15 font-medium text-white"
-                  : "text-white/75 hover:bg-white/10 hover:text-white",
-            );
+          {showFillForms && fillFormsChildren.length > 0 ? (
+            <CollapsibleNavItem
+              label="Fill Forms"
+              icon={ClipboardPen}
+              subItems={fillFormsChildren}
+              pathname={pathname}
+              parentActivePatterns={fillFormsParentActivePatterns}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+              fallbackHref={fillFormsChildren[0]?.href ?? "/forms/assembly"}
+            />
+          ) : null}
 
-            const content = (
-              <>
-                <Icon className="size-4 shrink-0" />
-                {collapsed ? (
-                  <span className="sr-only">{item.label}</span>
-                ) : (
-                  item.label
-                )}
-              </>
-            );
+          {recordsItem ? (
+            <NavLinkItem
+              item={recordsItem}
+              pathname={pathname}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          ) : null}
 
-            return (
-              <div key={item.label}>
-                {item.disabled || !item.href ? (
-                  <span
-                    title={item.comingSoon ? "Coming Soon" : item.label}
-                    className={itemClass}
-                  >
-                    {content}
-                  </span>
-                ) : (
-                  <Link
-                    href={item.href}
-                    onClick={onNavigate}
-                    title={collapsed ? item.label : undefined}
-                    className={itemClass}
-                  >
-                    {content}
-                  </Link>
-                )}
-                {showDividerAfter ? (
-                  <div className="my-2 border-t border-white/10" aria-hidden />
-                ) : null}
-              </div>
-            );
-          })}
+          {adminItems.length > 0 ? (
+            <div className="my-2 border-t border-white/10" aria-hidden />
+          ) : null}
+
+          {adminItems.map((item) => (
+            <NavLinkItem
+              key={item.label}
+              item={item}
+              pathname={pathname}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          ))}
         </div>
       </nav>
 
@@ -230,8 +267,62 @@ export function SidebarNav({
   );
 }
 
+function NavLinkItem({
+  item,
+  pathname,
+  collapsed,
+  onNavigate,
+}: {
+  item: NavItemConfig;
+  pathname: string;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const Icon = item.icon;
+  const active = !item.disabled && isNavItemActive(pathname, item);
+
+  const itemClass = cn(
+    "flex items-center rounded-md text-sm transition-colors duration-150",
+    collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5",
+    item.disabled
+      ? "cursor-not-allowed text-white/35"
+      : active
+        ? "bg-white/15 font-medium text-white"
+        : "text-white/75 hover:bg-white/10 hover:text-white",
+  );
+
+  const content = (
+    <>
+      <Icon className="size-4 shrink-0" />
+      {collapsed ? <span className="sr-only">{item.label}</span> : item.label}
+    </>
+  );
+
+  if (item.disabled || !item.href) {
+    return (
+      <span title={item.comingSoon ? "Coming Soon" : item.label} className={itemClass}>
+        {content}
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      title={collapsed ? item.label : undefined}
+      className={itemClass}
+    >
+      {content}
+    </Link>
+  );
+}
+
 export function getPageTitle(pathname: string): string {
   if (pathname === "/dashboard") return "Dashboard";
+  if (pathname === "/forms/assembly") return "Assembly Forms";
+  if (pathname === "/forms/molding") return "Molding Forms";
+  if (pathname === "/forms/general") return "Other Forms";
   if (pathname === "/forms") return "Fill Forms";
   if (pathname === "/forms/manage") return "Manage Forms";
   if (pathname === "/forms/new") return "New Form";

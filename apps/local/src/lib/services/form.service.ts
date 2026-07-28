@@ -1,6 +1,11 @@
 import { FieldType, FormStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import {
+  FILL_FORMS_DEPARTMENT_ORDER,
+  normalizeFormDepartment,
+  type FormDepartment,
+} from "@/lib/constants/form-departments";
+import {
   createFormSchema,
   updateFormSchema,
   type CreateFormInput,
@@ -53,31 +58,19 @@ export type FillFormListItem = {
   fields: { id: string; label: string }[];
 };
 
-export async function listPublishedFormsForFill(): Promise<FillFormListItem[]> {
-  const forms = await db.form.findMany({
-    where: { status: FormStatus.PUBLISHED },
-    orderBy: { name: "asc" },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      department: true,
-      versions: {
-        where: { publishedAt: { not: null } },
-        orderBy: { versionNumber: "desc" },
-        take: 1,
-        select: {
-          id: true,
-          versionNumber: true,
-          fields: {
-            orderBy: { order: "asc" },
-            select: { id: true, label: true },
-          },
-        },
-      },
-    },
-  });
-
+function mapFormsToFillListItems(
+  forms: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    department: string;
+    versions: Array<{
+      id: string;
+      versionNumber: number;
+      fields: { id: string; label: string }[];
+    }>;
+  }>,
+): FillFormListItem[] {
   return forms
     .filter((form) => form.versions.length > 0)
     .map((form) => {
@@ -94,6 +87,80 @@ export async function listPublishedFormsForFill(): Promise<FillFormListItem[]> {
         fields: version.fields,
       };
     });
+}
+
+const publishedFormFillSelect = {
+  id: true,
+  name: true,
+  description: true,
+  department: true,
+  versions: {
+    where: { publishedAt: { not: null } },
+    orderBy: { versionNumber: "desc" as const },
+    take: 1,
+    select: {
+      id: true,
+      versionNumber: true,
+      fields: {
+        orderBy: { order: "asc" as const },
+        select: { id: true, label: true },
+      },
+    },
+  },
+} as const;
+
+export async function listPublishedFormsForFill(): Promise<FillFormListItem[]> {
+  const forms = await db.form.findMany({
+    where: { status: FormStatus.PUBLISHED },
+    orderBy: { name: "asc" },
+    select: publishedFormFillSelect,
+  });
+
+  return mapFormsToFillListItems(forms);
+}
+
+/** Published forms for a single department fill page. */
+export async function getPublishedFormsByDepartment(
+  department: FormDepartment,
+): Promise<FillFormListItem[]> {
+  const departmentFilter =
+    department === "General"
+      ? { NOT: { department: { in: ["Molding", "Assembly"] } } }
+      : { department };
+
+  const forms = await db.form.findMany({
+    where: {
+      status: FormStatus.PUBLISHED,
+      ...departmentFilter,
+    },
+    orderBy: { name: "asc" },
+    select: publishedFormFillSelect,
+  });
+
+  return mapFormsToFillListItems(forms);
+}
+
+/** Departments that have at least one published form version (for sidebar sub-nav). */
+export async function getPublishedFormDepartments(): Promise<FormDepartment[]> {
+  const forms = await db.form.findMany({
+    where: { status: FormStatus.PUBLISHED },
+    select: {
+      department: true,
+      versions: {
+        where: { publishedAt: { not: null } },
+        take: 1,
+        select: { id: true },
+      },
+    },
+  });
+
+  const available = new Set<FormDepartment>();
+  for (const form of forms) {
+    if (form.versions.length === 0) continue;
+    available.add(normalizeFormDepartment(form.department));
+  }
+
+  return FILL_FORMS_DEPARTMENT_ORDER.filter((department) => available.has(department));
 }
 
 /** Dedicated fill pages only need field id + label. */

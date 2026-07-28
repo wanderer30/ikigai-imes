@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { UserRole } from "@prisma/client";
 import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
+import type { FormDepartment } from "@/lib/constants/form-departments";
 import { SidebarNav, getPageTitle } from "@/components/layout/sidebar-nav";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ type AppShellProps = {
   children: React.ReactNode;
   userRole: UserRole;
   userName: string;
+  availableDepartments?: FormDepartment[];
 };
 
 function getInitials(name: string) {
@@ -32,7 +34,12 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-export function AppShell({ children, userRole, userName }: AppShellProps) {
+export function AppShell({
+  children,
+  userRole,
+  userName,
+  availableDepartments,
+}: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -79,6 +86,7 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
         <SidebarNav
           userRole={userRole}
           userName={userName}
+          availableDepartments={availableDepartments}
           collapsed={desktopCollapsed}
           className="flex h-full w-full flex-col"
         />
@@ -109,6 +117,7 @@ export function AppShell({ children, userRole, userName }: AppShellProps) {
           <SidebarNav
             userRole={userRole}
             userName={userName}
+            availableDepartments={availableDepartments}
             onNavigate={() => setMobileOpen(false)}
             className="h-full w-full"
           />

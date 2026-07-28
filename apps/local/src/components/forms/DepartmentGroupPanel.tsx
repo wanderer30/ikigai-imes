@@ -62,6 +62,12 @@ export function DepartmentGroupPanel({
   const [activeFormId, setActiveFormId] = useState(forms[0]?.id ?? "");
   const [statusTick, setStatusTick] = useState(0);
   const [compactTabs, setCompactTabs] = useState(false);
+  // Draft/submitted status lives in localStorage/sessionStorage, which the
+  // server can't see. Reading it during the first render would make the client
+  // render status dots the server never did → hydration mismatch. Defer until
+  // after mount so the initial client render matches the server (no dots), then
+  // recompute.
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     if (forms.length === 0) return;
@@ -69,6 +75,10 @@ export function DepartmentGroupPanel({
       setActiveFormId(forms[0]!.id);
     }
   }, [forms, activeFormId]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 640px)");
@@ -84,11 +94,15 @@ export function DepartmentGroupPanel({
 
   const tabStatuses = useMemo(() => {
     void statusTick;
+    // Before mount, mirror the server (which has no storage access): no dots.
+    if (!mounted) {
+      return forms.map(() => ({ submitted: false, hasDraft: false }));
+    }
     return forms.map((form) => ({
       submitted: hasFormSubmittedInSession(form.id),
       hasDraft: hasFormDraft(form.name, form.id),
     }));
-  }, [forms, statusTick]);
+  }, [forms, statusTick, mounted]);
 
   const handleTabClick = useCallback(
     (formId: string) => {
