@@ -66,6 +66,7 @@ model Form {
   id          String     @id @default(cuid())
   name        String
   description String?
+  department  String     @default("General")
   status      FormStatus @default(DRAFT)
   createdBy   String
   createdAt   DateTime   @default(now())

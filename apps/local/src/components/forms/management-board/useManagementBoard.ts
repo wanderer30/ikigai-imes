@@ -8,11 +8,14 @@ import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
 import {
   HEADER_FIELD_LABELS,
-  HOUR_SLOTS,
+  SHIFT_1_SLOTS,
+  SHIFT_2_SLOTS,
   SLOT_FIELDS,
   getSlotFieldLabel,
   type SlotFieldKey,
 } from "@/lib/constants/management-board";
+
+const SLOT_COUNT = 12;
 
 const preprocessOptionalNumber = (val: unknown) => {
   if (val === "" || val === null || val === undefined) return "";
@@ -26,58 +29,39 @@ const optionalNumber = z.preprocess(
 );
 
 const slotRowSchema = z.object({
-  partName: z.string().optional(),
-  partNumber: z.string().optional(),
-  planRhQty: optionalNumber,
-  planLhQty: optionalNumber,
+  planQty: optionalNumber,
   planSum: optionalNumber,
-  actualRhQty: optionalNumber,
-  actualLhQty: optionalNumber,
+  actualQty: optionalNumber,
   actualSum: optionalNumber,
-  differenceRh: optionalNumber,
-  differenceLh: optionalNumber,
+  difference: optionalNumber,
   differenceSum: optionalNumber,
+  defectiveQty: optionalNumber,
   reason: z.string().optional(),
-  checkedBy: z.string().optional(),
+  hotMelt: z.string().optional(),
 });
 
 const managementBoardSchema = z.object({
   date: z.string().min(1, "Date is required"),
-  machineLine: z.string().min(1, "Machine No. / Line No. is required"),
-  process: z.string().min(1, "Process is required"),
+  lineNo: z.string().min(1, "Line No. is required"),
   cycleTime: z.string().optional(),
-  workerName: z.string().min(1, "Worker Name is required"),
+  process: z.string().min(1, "Process is required"),
   partName: z.string().min(1, "Part Name is required"),
-  targetEfficiency: z.string().optional(),
-  technician: z.string().min(1, "Technician is required"),
+  targetEfficiency: optionalNumber,
+  workerName1st: z.string().optional(),
+  workerName2nd: z.string().optional(),
   partNo: z.string().min(1, "Part No. is required"),
-  targetDefect: z.string().optional(),
-  materialLot: z.string().optional(),
-  standardMoldingWeight: z.string().optional(),
-  slots: z.tuple(
-    Array.from({ length: HOUR_SLOTS.length }, () => slotRowSchema) as [
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-      typeof slotRowSchema,
-    ],
-  ),
-  startCount: optionalNumber,
-  endCount: optionalNumber,
+  targetDefect: optionalNumber,
+  technician: z.string().optional(),
+  model: z.string().optional(),
+  contractNo: z.string().optional(),
+  shift1Slots: z.array(slotRowSchema).length(SLOT_COUNT),
+  shift2Slots: z.array(slotRowSchema).length(SLOT_COUNT),
+  endShiftNotes: z.string().optional(),
   approvedBy: z.string().optional(),
 });
 
 export type ManagementBoardFormValues = z.infer<typeof managementBoardSchema>;
-
-export type SlotRowValues = ManagementBoardFormValues["slots"][number];
+export type SlotRowValues = ManagementBoardFormValues["shift1Slots"][number];
 
 export type FormFieldRef = {
   id: string;
@@ -90,57 +74,52 @@ type UseManagementBoardProps = {
   fields: FormFieldRef[];
 };
 
+type ShiftKey = "shift1Slots" | "shift2Slots";
+
 const SLOT_KEY_BY_FIELD: Record<SlotFieldKey, keyof SlotRowValues> = {
-  "Part Name": "partName",
-  "Part Number": "partNumber",
-  "Plan RH Qty": "planRhQty",
-  "Plan LH Qty": "planLhQty",
+  "Plan Quantity": "planQty",
   "Plan Sum": "planSum",
-  "Actual RH Qty": "actualRhQty",
-  "Actual LH Qty": "actualLhQty",
+  "Actual Quantity": "actualQty",
   "Actual Sum": "actualSum",
-  "Difference RH": "differenceRh",
-  "Difference LH": "differenceLh",
+  Difference: "difference",
   "Difference Sum": "differenceSum",
+  "Defective Qty": "defectiveQty",
   "Reason for Delay/Advance": "reason",
-  "Checked By": "checkedBy",
+  "Hot Melt Check/Refill": "hotMelt",
 };
 
 function emptySlotRow(): SlotRowValues {
   return {
-    partName: "",
-    partNumber: "",
-    planRhQty: "",
-    planLhQty: "",
+    planQty: "",
     planSum: "",
-    actualRhQty: "",
-    actualLhQty: "",
+    actualQty: "",
     actualSum: "",
-    differenceRh: "",
-    differenceLh: "",
+    difference: "",
     differenceSum: "",
+    defectiveQty: "",
     reason: "",
-    checkedBy: "",
+    hotMelt: "",
   };
 }
 
 function buildDefaultValues(): ManagementBoardFormValues {
   return {
     date: "",
-    machineLine: "",
-    process: "",
+    lineNo: "",
     cycleTime: "",
-    workerName: "",
+    process: "",
     partName: "",
     targetEfficiency: "",
-    technician: "",
+    workerName1st: "",
+    workerName2nd: "",
     partNo: "",
     targetDefect: "",
-    materialLot: "",
-    standardMoldingWeight: "",
-    slots: HOUR_SLOTS.map(() => emptySlotRow()) as ManagementBoardFormValues["slots"],
-    startCount: "",
-    endCount: "",
+    technician: "",
+    model: "",
+    contractNo: "",
+    shift1Slots: Array.from({ length: SLOT_COUNT }, () => emptySlotRow()),
+    shift2Slots: Array.from({ length: SLOT_COUNT }, () => emptySlotRow()),
+    endShiftNotes: "",
     approvedBy: "",
   };
 }
@@ -154,83 +133,69 @@ function toNumber(value: number | "" | undefined): number {
   return value;
 }
 
-function calcSlotRow(row: SlotRowValues): SlotRowValues {
-  const planRh = toNumber(row.planRhQty);
-  const planLh = toNumber(row.planLhQty);
-  const actualRh = toNumber(row.actualRhQty);
-  const actualLh = toNumber(row.actualLhQty);
-  const planSum = planRh + planLh;
-  const actualSum = actualRh + actualLh;
-
-  return {
-    ...row,
-    planSum: planSum || row.planRhQty !== "" || row.planLhQty !== "" ? planSum : "",
-    actualSum:
-      actualSum || row.actualRhQty !== "" || row.actualLhQty !== "" ? actualSum : "",
-    differenceRh:
-      row.planRhQty !== "" || row.actualRhQty !== ""
-        ? actualRh - planRh
-        : "",
-    differenceLh:
-      row.planLhQty !== "" || row.actualLhQty !== ""
-        ? actualLh - planLh
-        : "",
-    differenceSum:
-      planSum || actualSum || row.planRhQty !== "" || row.actualLhQty !== ""
-        ? actualSum - planSum
-        : "",
-  };
+function hasNumberInput(value: number | "" | undefined): boolean {
+  return value !== "" && value !== undefined;
 }
 
-export type SlotTotals = {
-  planRh: number;
-  planLh: number;
-  planSum: number;
-  actualRh: number;
-  actualLh: number;
-  actualSum: number;
-  differenceRh: number;
-  differenceLh: number;
-  differenceSum: number;
+function calcShiftSlotsClean(rows: SlotRowValues[]): SlotRowValues[] {
+  let runningPlan = 0;
+  let runningActual = 0;
+
+  return rows.map((row) => {
+    const planQty = toNumber(row.planQty);
+    const actualQty = toNumber(row.actualQty);
+    const hasPlan = hasNumberInput(row.planQty);
+    const hasActual = hasNumberInput(row.actualQty);
+
+    if (hasPlan) runningPlan += planQty;
+    if (hasActual) runningActual += actualQty;
+
+    const anyPlanBeforeOrNow = runningPlan > 0 || hasPlan;
+    const anyActualBeforeOrNow = runningActual > 0 || hasActual;
+
+    return {
+      ...row,
+      planSum: anyPlanBeforeOrNow ? runningPlan : "",
+      actualSum: anyActualBeforeOrNow ? runningActual : "",
+      difference: hasPlan || hasActual ? actualQty - planQty : "",
+      differenceSum:
+        anyPlanBeforeOrNow || anyActualBeforeOrNow ? runningActual - runningPlan : "",
+    };
+  });
+}
+
+export type GrandTotals = {
+  totalPlanQty: number;
+  totalActualQty: number;
+  totalDifference: number;
+  totalDefectiveQty: number;
 };
 
-type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
-export function slotFieldPath<K extends keyof SlotRowValues>(
+export function slotFieldPath(
+  shift: ShiftKey,
   index: SlotIndex,
-  key: K,
-): `slots.${SlotIndex}.${K & string}` {
-  return `slots.${index}.${String(key)}` as `slots.${SlotIndex}.${K & string}`;
+  key: keyof SlotRowValues,
+): `${ShiftKey}.${SlotIndex}.${keyof SlotRowValues & string}` {
+  return `${shift}.${index}.${String(key)}` as `${ShiftKey}.${SlotIndex}.${keyof SlotRowValues & string}`;
 }
 
-function sumSlots(slots: SlotRowValues[]): SlotTotals {
-  return slots.reduce<SlotTotals>(
-    (acc, row) => {
-      const calc = calcSlotRow(row);
-      return {
-        planRh: acc.planRh + toNumber(calc.planRhQty),
-        planLh: acc.planLh + toNumber(calc.planLhQty),
-        planSum: acc.planSum + toNumber(calc.planSum),
-        actualRh: acc.actualRh + toNumber(calc.actualRhQty),
-        actualLh: acc.actualLh + toNumber(calc.actualLhQty),
-        actualSum: acc.actualSum + toNumber(calc.actualSum),
-        differenceRh: acc.differenceRh + toNumber(calc.differenceRh),
-        differenceLh: acc.differenceLh + toNumber(calc.differenceLh),
-        differenceSum: acc.differenceSum + toNumber(calc.differenceSum),
-      };
-    },
-    {
-      planRh: 0,
-      planLh: 0,
-      planSum: 0,
-      actualRh: 0,
-      actualLh: 0,
-      actualSum: 0,
-      differenceRh: 0,
-      differenceLh: 0,
-      differenceSum: 0,
-    },
-  );
+function sumGrandTotals(
+  shift1: SlotRowValues[],
+  shift2: SlotRowValues[],
+): GrandTotals {
+  const all = [...shift1, ...shift2];
+  const totalPlanQty = all.reduce((sum, row) => sum + toNumber(row.planQty), 0);
+  const totalActualQty = all.reduce((sum, row) => sum + toNumber(row.actualQty), 0);
+  const totalDefectiveQty = all.reduce((sum, row) => sum + toNumber(row.defectiveQty), 0);
+
+  return {
+    totalPlanQty,
+    totalActualQty,
+    totalDifference: totalActualQty - totalPlanQty,
+    totalDefectiveQty,
+  };
 }
 
 export function useManagementBoard({ formId, formVersionId, fields }: UseManagementBoardProps) {
@@ -247,44 +212,55 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     defaultValues: buildDefaultValues(),
   });
 
-  const watchedSlots = useWatch({ control: form.control, name: "slots" });
+  const watchedShift1 = useWatch({ control: form.control, name: "shift1Slots" });
+  const watchedShift2 = useWatch({ control: form.control, name: "shift2Slots" });
 
-  const computedSlots = useMemo(
-    () => (watchedSlots ?? []).map((row) => calcSlotRow(row ?? emptySlotRow())),
-    [watchedSlots],
+  const computedShift1 = useMemo(
+    () => calcShiftSlotsClean((watchedShift1 ?? []).map((row) => row ?? emptySlotRow())),
+    [watchedShift1],
   );
 
-  const grandTotals = useMemo(() => sumSlots(computedSlots), [computedSlots]);
+  const computedShift2 = useMemo(
+    () => calcShiftSlotsClean((watchedShift2 ?? []).map((row) => row ?? emptySlotRow())),
+    [watchedShift2],
+  );
+
+  const grandTotals = useMemo(
+    () => sumGrandTotals(computedShift1, computedShift2),
+    [computedShift1, computedShift2],
+  );
 
   useEffect(() => {
-    const currentSlots = form.getValues("slots");
-    computedSlots.forEach((row, index) => {
-      const current = currentSlots[index as SlotIndex];
-      if (
-        current.planSum !== row.planSum ||
-        current.actualSum !== row.actualSum ||
-        current.differenceRh !== row.differenceRh ||
-        current.differenceLh !== row.differenceLh ||
-        current.differenceSum !== row.differenceSum
-      ) {
-        form.setValue(slotFieldPath(index as SlotIndex, "planSum"), row.planSum, {
-          shouldDirty: true,
-        });
-        form.setValue(slotFieldPath(index as SlotIndex, "actualSum"), row.actualSum, {
-          shouldDirty: true,
-        });
-        form.setValue(slotFieldPath(index as SlotIndex, "differenceRh"), row.differenceRh, {
-          shouldDirty: true,
-        });
-        form.setValue(slotFieldPath(index as SlotIndex, "differenceLh"), row.differenceLh, {
-          shouldDirty: true,
-        });
-        form.setValue(slotFieldPath(index as SlotIndex, "differenceSum"), row.differenceSum, {
-          shouldDirty: true,
-        });
-      }
-    });
-  }, [computedSlots, form]);
+    const syncShift = (shift: ShiftKey, computed: SlotRowValues[]) => {
+      const current = form.getValues(shift);
+      computed.forEach((row, index) => {
+        const slotIndex = index as SlotIndex;
+        const cur = current[slotIndex];
+        if (
+          cur.planSum !== row.planSum ||
+          cur.actualSum !== row.actualSum ||
+          cur.difference !== row.difference ||
+          cur.differenceSum !== row.differenceSum
+        ) {
+          form.setValue(slotFieldPath(shift, slotIndex, "planSum"), row.planSum, {
+            shouldDirty: true,
+          });
+          form.setValue(slotFieldPath(shift, slotIndex, "actualSum"), row.actualSum, {
+            shouldDirty: true,
+          });
+          form.setValue(slotFieldPath(shift, slotIndex, "difference"), row.difference, {
+            shouldDirty: true,
+          });
+          form.setValue(slotFieldPath(shift, slotIndex, "differenceSum"), row.differenceSum, {
+            shouldDirty: true,
+          });
+        }
+      });
+    };
+
+    syncShift("shift1Slots", computedShift1);
+    syncShift("shift2Slots", computedShift2);
+  }, [computedShift1, computedShift2, form]);
 
   const mapToSubmissionValues = useCallback(
     (values: ManagementBoardFormValues) => {
@@ -306,67 +282,78 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
 
       submissionValues.push(
         { fieldId: getFieldId(HEADER_FIELD_LABELS.date), value: values.date },
-        {
-          fieldId: getFieldId(HEADER_FIELD_LABELS.machineLine),
-          value: values.machineLine,
-        },
-        { fieldId: getFieldId(HEADER_FIELD_LABELS.process), value: values.process },
+        { fieldId: getFieldId(HEADER_FIELD_LABELS.lineNo), value: values.lineNo },
         {
           fieldId: getFieldId(HEADER_FIELD_LABELS.cycleTime),
           value: serializeOptionalString(values.cycleTime),
         },
-        { fieldId: getFieldId(HEADER_FIELD_LABELS.workerName), value: values.workerName },
+        { fieldId: getFieldId(HEADER_FIELD_LABELS.process), value: values.process },
         { fieldId: getFieldId(HEADER_FIELD_LABELS.partName), value: values.partName },
         {
           fieldId: getFieldId(HEADER_FIELD_LABELS.targetEfficiency),
-          value: serializeOptionalString(values.targetEfficiency),
+          value: serializeOptionalNumber(values.targetEfficiency),
         },
-        { fieldId: getFieldId(HEADER_FIELD_LABELS.technician), value: values.technician },
+        {
+          fieldId: getFieldId(HEADER_FIELD_LABELS.workerName1st),
+          value: serializeOptionalString(values.workerName1st),
+        },
+        {
+          fieldId: getFieldId(HEADER_FIELD_LABELS.workerName2nd),
+          value: serializeOptionalString(values.workerName2nd),
+        },
         { fieldId: getFieldId(HEADER_FIELD_LABELS.partNo), value: values.partNo },
         {
           fieldId: getFieldId(HEADER_FIELD_LABELS.targetDefect),
-          value: serializeOptionalString(values.targetDefect),
+          value: serializeOptionalNumber(values.targetDefect),
         },
         {
-          fieldId: getFieldId(HEADER_FIELD_LABELS.materialLot),
-          value: serializeOptionalString(values.materialLot),
+          fieldId: getFieldId(HEADER_FIELD_LABELS.technician),
+          value: serializeOptionalString(values.technician),
         },
         {
-          fieldId: getFieldId(HEADER_FIELD_LABELS.standardMoldingWeight),
-          value: serializeOptionalString(values.standardMoldingWeight),
+          fieldId: getFieldId(HEADER_FIELD_LABELS.model),
+          value: serializeOptionalString(values.model),
+        },
+        {
+          fieldId: getFieldId(HEADER_FIELD_LABELS.contractNo),
+          value: serializeOptionalString(values.contractNo),
         },
       );
 
-      values.slots.forEach((slot, slotIndex) => {
-        const calculated = calcSlotRow(slot);
-        const slotLabel = HOUR_SLOTS[slotIndex];
-        for (const fieldKey of SLOT_FIELDS) {
-          const formKey = SLOT_KEY_BY_FIELD[fieldKey];
-          const val = calculated[formKey];
-          submissionValues.push({
-            fieldId: getFieldId(getSlotFieldLabel(slotLabel, fieldKey)),
-            value:
-              typeof val === "number"
-                ? val
-                : val === ""
-                  ? null
-                  : (val as string) || null,
-          });
-        }
-      });
+      const appendShiftSlots = (
+        slots: SlotRowValues[],
+        slotLabels: readonly string[],
+      ) => {
+        const calculatedRows = calcShiftSlotsClean(slots);
+        calculatedRows.forEach((slot, slotIndex) => {
+          const slotLabel = slotLabels[slotIndex];
+          for (const fieldKey of SLOT_FIELDS) {
+            const formKey = SLOT_KEY_BY_FIELD[fieldKey];
+            const val = slot[formKey];
+            submissionValues.push({
+              fieldId: getFieldId(getSlotFieldLabel(slotLabel, fieldKey)),
+              value:
+                typeof val === "number"
+                  ? val
+                  : val === ""
+                    ? null
+                    : (val as string) || null,
+            });
+          }
+        });
+      };
+
+      appendShiftSlots(values.shift1Slots, SHIFT_1_SLOTS);
+      appendShiftSlots(values.shift2Slots, SHIFT_2_SLOTS);
 
       submissionValues.push(
         {
-          fieldId: getFieldId(HEADER_FIELD_LABELS.startCount),
-          value: serializeOptionalNumber(values.startCount),
-        },
-        {
-          fieldId: getFieldId(HEADER_FIELD_LABELS.endCount),
-          value: serializeOptionalNumber(values.endCount),
-        },
-        {
           fieldId: getFieldId(HEADER_FIELD_LABELS.approvedBy),
           value: serializeOptionalString(values.approvedBy),
+        },
+        {
+          fieldId: getFieldId(HEADER_FIELD_LABELS.endShiftNotes),
+          value: serializeOptionalString(values.endShiftNotes),
         },
       );
 
@@ -401,7 +388,7 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
 
       localStorage.removeItem(draftStorageKey(formId));
       setIsSuccess(true);
-      toast.success("Parts Manufacturing Management Board submitted successfully");
+      toast.success("Production Management Board submitted successfully");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Submission failed");
     } finally {
@@ -418,18 +405,19 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     try {
       const saved = localStorage.getItem(draftStorageKey(formId));
       if (!saved) return;
-      const parsed = JSON.parse(saved) as ManagementBoardFormValues;
+      const parsed = JSON.parse(saved) as Partial<ManagementBoardFormValues>;
       const defaults = buildDefaultValues();
       form.reset({
         ...defaults,
         ...parsed,
-        slots: HOUR_SLOTS.map(
-          (_, i) =>
-            ({
-              ...emptySlotRow(),
-              ...parsed.slots?.[i],
-            }) as SlotRowValues,
-        ) as ManagementBoardFormValues["slots"],
+        shift1Slots: Array.from({ length: SLOT_COUNT }, (_, i) => ({
+          ...emptySlotRow(),
+          ...parsed.shift1Slots?.[i],
+        })),
+        shift2Slots: Array.from({ length: SLOT_COUNT }, (_, i) => ({
+          ...emptySlotRow(),
+          ...parsed.shift2Slots?.[i],
+        })),
       });
     } catch {
       // ignore corrupt draft data
@@ -438,7 +426,8 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
 
   return {
     form,
-    computedSlots,
+    computedShift1,
+    computedShift2,
     grandTotals,
     isSubmitting,
     isSuccess,

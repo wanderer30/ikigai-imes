@@ -1,12 +1,18 @@
 "use client";
 
-import { HOUR_SLOTS } from "@/lib/constants/management-board";
+import {
+  HOT_MELT_OPTIONS,
+  SHIFT_1_SLOTS,
+  SHIFT_2_SLOTS,
+} from "@/lib/constants/management-board";
 import { cn } from "@/lib/utils";
 import {
   differenceClass,
   slotFieldPath,
   useManagementBoard,
   type FormFieldRef,
+  type SlotIndex,
+  type SlotRowValues,
 } from "@/components/forms/management-board/useManagementBoard";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Printer } from "lucide-react";
@@ -16,6 +22,8 @@ type ManagementBoardFormProps = {
   formVersionId: string;
   fields: FormFieldRef[];
 };
+
+type ShiftKey = "shift1Slots" | "shift2Slots";
 
 const cellInputClass =
   "w-full min-w-0 border-none bg-transparent p-0 text-sm outline-none focus:ring-0 dark:bg-transparent dark:text-gray-100";
@@ -39,14 +47,107 @@ function ReadOnlyValue({
 }) {
   const display = value === "" || value === undefined ? "" : String(value);
   return (
-    <div
-      className={cn(
-        readOnlyClass,
-        diff ? differenceClass(value) : undefined,
-      )}
-    >
+    <div className={cn(readOnlyClass, diff ? differenceClass(value) : undefined)}>
       {display}
     </div>
+  );
+}
+
+function ShiftSlotRows({
+  shift,
+  shiftLabel,
+  slots,
+  computed,
+  register,
+}: {
+  shift: ShiftKey;
+  shiftLabel: string;
+  slots: readonly string[];
+  computed: SlotRowValues[];
+  register: ReturnType<typeof useManagementBoard>["form"]["register"];
+}) {
+  return (
+    <>
+      {slots.map((slot, index) => {
+        const slotIndex = index as SlotIndex;
+        const calc = computed[index];
+        const isFirst = index === 0;
+
+        return (
+          <tr key={`${shift}-${slot}`}>
+            {isFirst ? (
+              <td
+                className={cn(
+                  "p-1 text-center text-sm font-bold align-middle",
+                  borderClass,
+                )}
+                rowSpan={slots.length}
+              >
+                {shiftLabel}
+              </td>
+            ) : null}
+            <td className={cn("p-1 text-xs font-medium whitespace-nowrap", borderClass)}>
+              {slot}
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <input
+                type="number"
+                min={0}
+                className={cellInputClass}
+                {...register(slotFieldPath(shift, slotIndex, "planQty"))}
+              />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <ReadOnlyValue value={calc?.planSum} />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <input
+                type="number"
+                min={0}
+                className={cellInputClass}
+                {...register(slotFieldPath(shift, slotIndex, "actualQty"))}
+              />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <ReadOnlyValue value={calc?.actualSum} />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <ReadOnlyValue value={calc?.difference} diff />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <ReadOnlyValue value={calc?.differenceSum} diff />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <input
+                type="number"
+                min={0}
+                className={cellInputClass}
+                {...register(slotFieldPath(shift, slotIndex, "defectiveQty"))}
+              />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <input
+                className={cellInputClass}
+                {...register(slotFieldPath(shift, slotIndex, "reason"))}
+              />
+            </td>
+            <td className={cn("p-1", borderClass)}>
+              <select
+                className={cn(cellInputClass, "w-full bg-transparent text-sm")}
+                {...register(slotFieldPath(shift, slotIndex, "hotMelt"))}
+              >
+                <option value="">—</option>
+                {HOT_MELT_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </td>
+          </tr>
+        );
+      })}
+    </>
   );
 }
 
@@ -57,7 +158,8 @@ export function ManagementBoardForm({
 }: ManagementBoardFormProps) {
   const {
     form,
-    computedSlots,
+    computedShift1,
+    computedShift2,
     grandTotals,
     isSubmitting,
     isSuccess,
@@ -79,7 +181,7 @@ export function ManagementBoardForm({
           Submission Successful
         </h2>
         <p className="text-center text-sm text-gray-500 dark:text-gray-400">
-          The Parts Manufacturing Management Board has been saved to the system.
+          The Production Management Board has been saved to the system.
         </p>
         <div className="flex gap-3 no-print">
           <Button onClick={resetForAnother}>Submit Another</Button>
@@ -96,7 +198,7 @@ export function ManagementBoardForm({
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="no-print sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          Parts Manufacturing Management Board
+          Production Management Board
         </h1>
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={handleSaveDraft}>
@@ -117,15 +219,15 @@ export function ManagementBoardForm({
           id="management-board-form"
           onSubmit={handleSubmit}
           className={cn(
-            "mx-auto w-full max-w-[1200px] bg-white p-4 shadow-sm dark:bg-gray-900 print:max-w-none print:shadow-none",
+            "mx-auto w-full max-w-[1300px] bg-white p-4 shadow-sm dark:bg-gray-900 print:max-w-none print:shadow-none",
             "papyrus-paper",
           )}
         >
           <h2 className="mb-4 text-center text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
-            Parts Manufacturing Management Board
+            Production Management Board
           </h2>
 
-          {/* Header grid */}
+          {/* Header */}
           <table className={cn("mb-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
               <tr>
@@ -135,25 +237,20 @@ export function ManagementBoardForm({
                   <FieldError message={errors.date?.message} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Machine No./Line:</span>
-                  <input className={cellInputClass} {...register("machineLine")} />
-                  <FieldError message={errors.machineLine?.message} />
+                  <span className="text-xs font-medium">Line No.:</span>
+                  <input className={cellInputClass} {...register("lineNo")} />
+                  <FieldError message={errors.lineNo?.message} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Process:</span>
-                  <input className={cellInputClass} {...register("process")} />
-                  <FieldError message={errors.process?.message} />
-                </td>
-                <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Cycle Time:</span>
+                  <span className="text-xs font-medium">Cycle Time (sec/pc):</span>
                   <input className={cellInputClass} {...register("cycleTime")} />
                 </td>
               </tr>
               <tr>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Worker:</span>
-                  <input className={cellInputClass} {...register("workerName")} />
-                  <FieldError message={errors.workerName?.message} />
+                  <span className="text-xs font-medium">Process:</span>
+                  <input className={cellInputClass} {...register("process")} />
+                  <FieldError message={errors.process?.message} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Part Name:</span>
@@ -161,37 +258,51 @@ export function ManagementBoardForm({
                   <FieldError message={errors.partName?.message} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Target Effic.:</span>
-                  <input className={cellInputClass} {...register("targetEfficiency")} />
+                  <span className="text-xs font-medium">Target Efficiency (%):</span>
+                  <input
+                    type="number"
+                    className={cellInputClass}
+                    {...register("targetEfficiency")}
+                  />
                 </td>
-                <td className={cn("p-1", borderClass)} />
               </tr>
               <tr>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Technician:</span>
-                  <input className={cellInputClass} {...register("technician")} />
-                  <FieldError message={errors.technician?.message} />
+                  <span className="text-xs font-medium">Worker Name 1st Shift:</span>
+                  <input className={cellInputClass} {...register("workerName1st")} />
+                </td>
+                <td className={cn("p-1 align-top", borderClass)}>
+                  <span className="text-xs font-medium">Worker Name 2nd Shift:</span>
+                  <input className={cellInputClass} {...register("workerName2nd")} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Part No.:</span>
                   <input className={cellInputClass} {...register("partNo")} />
                   <FieldError message={errors.partNo?.message} />
                 </td>
-                <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Target Defect:</span>
-                  <input className={cellInputClass} {...register("targetDefect")} />
-                </td>
-                <td className={cn("p-1", borderClass)} />
               </tr>
               <tr>
-                <td className={cn("p-1", borderClass)} />
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Mat. Name/Lot:</span>
-                  <input className={cellInputClass} {...register("materialLot")} />
+                  <span className="text-xs font-medium">Technician:</span>
+                  <input className={cellInputClass} {...register("technician")} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Std Mold Wt:</span>
-                  <input className={cellInputClass} {...register("standardMoldingWeight")} />
+                  <span className="text-xs font-medium">Model (opt):</span>
+                  <input className={cellInputClass} {...register("model")} />
+                </td>
+                <td className={cn("p-1 align-top", borderClass)}>
+                  <span className="text-xs font-medium">Target Defect (%):</span>
+                  <input
+                    type="number"
+                    className={cellInputClass}
+                    {...register("targetDefect")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td className={cn("p-1 align-top", borderClass)} colSpan={2}>
+                  <span className="text-xs font-medium">Contract No. (opt):</span>
+                  <input className={cellInputClass} {...register("contractNo")} />
                 </td>
                 <td className={cn("p-1", borderClass)} />
               </tr>
@@ -200,42 +311,44 @@ export function ManagementBoardForm({
 
           {/* Production Output Monitor */}
           <div className="overflow-x-auto">
-            <table className={cn("w-full min-w-[900px] border-collapse text-sm", borderClass)}>
+            <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800">
+                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+                    SHIFT
+                  </th>
                   <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
                     PRODUCTION
                     <br />
                     TIME
                   </th>
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    PART NAME
-                  </th>
-                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    PART NUMBER
-                  </th>
-                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={3}>
+                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
                     PLAN
                   </th>
-                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={3}>
+                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
                     ACTUAL
                   </th>
-                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={3}>
+                  <th className={cn("p-1 text-center text-xs font-semibold", borderClass)} colSpan={2}>
                     DIFFERENCES
+                  </th>
+                  <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
+                    DEFECTIVE
+                    <br />
+                    QTY
                   </th>
                   <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
                     REASON FOR
                     <br />
-                    DELAY/ADVANCE
+                    DELAY / ADVANCE
                   </th>
                   <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-                    CHECKED
+                    HOT MELT
                     <br />
-                    BY
+                    CHECK / REFILL
                   </th>
                 </tr>
                 <tr className="bg-gray-50 dark:bg-gray-800">
-                  {["RH", "LH", "Sum", "RH", "LH", "Sum", "RH", "LH", "Sum"].map((label, i) => (
+                  {["Qty", "Sum", "Qty", "Sum", "Diff", "Sum"].map((label, i) => (
                     <th key={i} className={cn("p-1 text-xs font-medium", borderClass)}>
                       {label}
                     </th>
@@ -243,118 +356,38 @@ export function ManagementBoardForm({
                 </tr>
               </thead>
               <tbody>
-                {HOUR_SLOTS.map((slot, index) => {
-                  const calc = computedSlots[index];
-                  const slotIndex = index as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
-                  return (
-                    <tr key={slot}>
-                      <td className={cn("p-1 text-xs font-medium whitespace-nowrap", borderClass)}>
-                        {slot}
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "partName"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "partNumber"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          type="number"
-                          min={0}
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "planRhQty"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          type="number"
-                          min={0}
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "planLhQty"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <ReadOnlyValue value={calc?.planSum} />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          type="number"
-                          min={0}
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "actualRhQty"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          type="number"
-                          min={0}
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "actualLhQty"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <ReadOnlyValue value={calc?.actualSum} />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <ReadOnlyValue value={calc?.differenceRh} diff />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <ReadOnlyValue value={calc?.differenceLh} diff />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <ReadOnlyValue value={calc?.differenceSum} diff />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "reason"))}
-                        />
-                      </td>
-                      <td className={cn("p-1", borderClass)}>
-                        <input
-                          className={cellInputClass}
-                          {...register(slotFieldPath(slotIndex, "checkedBy"))}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
+                <ShiftSlotRows
+                  shift="shift1Slots"
+                  shiftLabel="1"
+                  slots={SHIFT_1_SLOTS}
+                  computed={computedShift1}
+                  register={register}
+                />
+                <ShiftSlotRows
+                  shift="shift2Slots"
+                  shiftLabel="2"
+                  slots={SHIFT_2_SLOTS}
+                  computed={computedShift2}
+                  register={register}
+                />
                 <tr className="bg-gray-50 font-medium dark:bg-gray-800">
-                  <td className={cn("p-1 text-xs", borderClass)} colSpan={3}>
-                    TOTALS (auto)
+                  <td className={cn("p-1 text-xs", borderClass)} colSpan={2}>
+                    TOTALS
                   </td>
                   <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.planRh} />
+                    <ReadOnlyValue value={grandTotals.totalPlanQty} />
                   </td>
+                  <td className={cn("p-1", borderClass)} />
                   <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.planLh} />
+                    <ReadOnlyValue value={grandTotals.totalActualQty} />
                   </td>
+                  <td className={cn("p-1", borderClass)} />
                   <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.planSum} />
+                    <ReadOnlyValue value={grandTotals.totalDifference} diff />
                   </td>
+                  <td className={cn("p-1", borderClass)} />
                   <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.actualRh} />
-                  </td>
-                  <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.actualLh} />
-                  </td>
-                  <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.actualSum} />
-                  </td>
-                  <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.differenceRh} diff />
-                  </td>
-                  <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.differenceLh} diff />
-                  </td>
-                  <td className={cn("p-1", borderClass)}>
-                    <ReadOnlyValue value={grandTotals.differenceSum} diff />
+                    <ReadOnlyValue value={grandTotals.totalDefectiveQty} />
                   </td>
                   <td className={cn("p-1", borderClass)} colSpan={2} />
                 </tr>
@@ -362,36 +395,30 @@ export function ManagementBoardForm({
             </table>
           </div>
 
-          {/* Bottom section */}
+          {/* Bottom sign-off */}
           <table className={cn("mt-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
               <tr>
                 <td className={cn("w-1/2 p-2 align-top", borderClass)}>
-                  <div className="mb-2">
-                    <span className="text-xs font-medium">Start Count:</span>
-                    <input
-                      type="number"
-                      min={0}
-                      className={cn(cellInputClass, "mt-1 block w-full border-b border-gray-300 dark:border-gray-600")}
-                      {...register("startCount")}
-                    />
-                  </div>
-                  <div>
-                    <span className="text-xs font-medium">End Count:</span>
-                    <input
-                      type="number"
-                      min={0}
-                      className={cn(cellInputClass, "mt-1 block w-full border-b border-gray-300 dark:border-gray-600")}
-                      {...register("endCount")}
-                    />
-                  </div>
+                  <span className="text-xs font-medium">End Shift Notes:</span>
+                  <textarea
+                    rows={4}
+                    className={cn(
+                      cellInputClass,
+                      "mt-1 block w-full resize-none border-b border-gray-300 dark:border-gray-600",
+                    )}
+                    {...register("endShiftNotes")}
+                  />
                 </td>
                 <td className={cn("w-1/2 p-2 align-top", borderClass)}>
                   <span className="text-xs font-semibold uppercase">
                     Approved By (Manager):
                   </span>
                   <input
-                    className={cn(cellInputClass, "mt-2 block w-full border-b border-gray-300 dark:border-gray-600")}
+                    className={cn(
+                      cellInputClass,
+                      "mt-2 block w-full border-b border-gray-300 dark:border-gray-600",
+                    )}
                     {...register("approvedBy")}
                   />
                 </td>

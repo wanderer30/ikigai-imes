@@ -1,97 +1,123 @@
 import { FieldType, FormStatus, PrismaClient } from "@prisma/client";
+import {
+  HEADER_FIELD_LABELS,
+  SHIFT_1_SLOTS,
+  SHIFT_2_SLOTS,
+  SLOT_FIELDS,
+  V2_MARKER_FIELD,
+} from "../../src/lib/constants/management-board";
 
 const prisma = new PrismaClient();
 
-const FORM_NAME = "Parts Manufacturing Management Board";
+const FORM_NAME = "Production Management Board";
+const LEGACY_FORM_NAME = "Parts Manufacturing Management Board";
+const V2_MARKER = V2_MARKER_FIELD;
 
-const HOUR_SLOTS = [
-  "18:00-19:00",
-  "19:00-20:00",
-  "20:00-21:00",
-  "21:00-22:00",
-  "22:00-23:00",
-  "23:00-24:00",
-  "24:00-1:00",
-  "1:00-2:00",
-  "2:00-3:00",
-  "3:00-4:00",
-  "4:00-5:00",
-  "5:00-6:00",
+const HOT_MELT_OPTIONS = [
+  { value: "Yes", label: "Yes" },
+  { value: "No", label: "No" },
+  { value: "N/A", label: "N/A" },
 ];
-
-const SLOT_FIELDS = [
-  "Part Name",
-  "Part Number",
-  "Plan RH Qty",
-  "Plan LH Qty",
-  "Plan Sum",
-  "Actual RH Qty",
-  "Actual LH Qty",
-  "Actual Sum",
-  "Difference RH",
-  "Difference LH",
-  "Difference Sum",
-  "Reason for Delay/Advance",
-  "Checked By",
-];
-
-const NUMBER_SLOT_FIELDS = new Set([
-  "Plan RH Qty",
-  "Plan LH Qty",
-  "Plan Sum",
-  "Actual RH Qty",
-  "Actual LH Qty",
-  "Actual Sum",
-  "Difference RH",
-  "Difference LH",
-  "Difference Sum",
-]);
 
 type FieldDef = {
   label: string;
   fieldType: FieldType;
   isRequired: boolean;
   minValue?: number;
+  options?: { value: string; label: string }[];
 };
 
 const HEADER_FIELDS: FieldDef[] = [
-  { label: "Date", fieldType: FieldType.DATE, isRequired: true },
-  { label: "Machine No. / Line No.", fieldType: FieldType.TEXT, isRequired: true },
-  { label: "Process", fieldType: FieldType.TEXT, isRequired: true },
-  { label: "Cycle Time", fieldType: FieldType.TEXT, isRequired: false },
-  { label: "Worker Name", fieldType: FieldType.TEXT, isRequired: true },
-  { label: "Part Name", fieldType: FieldType.TEXT, isRequired: true },
-  { label: "Target Efficiency", fieldType: FieldType.TEXT, isRequired: false },
-  { label: "Technician", fieldType: FieldType.TEXT, isRequired: true },
-  { label: "Part No.", fieldType: FieldType.TEXT, isRequired: true },
-  { label: "Target Defect", fieldType: FieldType.TEXT, isRequired: false },
-  { label: "Material Name / Lot No.", fieldType: FieldType.TEXT, isRequired: false },
-  { label: "Standard Molding Weight", fieldType: FieldType.TEXT, isRequired: false },
+  { label: HEADER_FIELD_LABELS.date, fieldType: FieldType.DATE, isRequired: true },
+  { label: HEADER_FIELD_LABELS.lineNo, fieldType: FieldType.TEXT, isRequired: true },
+  {
+    label: HEADER_FIELD_LABELS.cycleTime,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
+  { label: HEADER_FIELD_LABELS.process, fieldType: FieldType.TEXT, isRequired: true },
+  { label: HEADER_FIELD_LABELS.partName, fieldType: FieldType.TEXT, isRequired: true },
+  {
+    label: HEADER_FIELD_LABELS.targetEfficiency,
+    fieldType: FieldType.NUMBER,
+    isRequired: false,
+  },
+  {
+    label: HEADER_FIELD_LABELS.workerName1st,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
+  {
+    label: HEADER_FIELD_LABELS.workerName2nd,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
+  { label: HEADER_FIELD_LABELS.partNo, fieldType: FieldType.TEXT, isRequired: true },
+  {
+    label: HEADER_FIELD_LABELS.targetDefect,
+    fieldType: FieldType.NUMBER,
+    isRequired: false,
+  },
+  { label: HEADER_FIELD_LABELS.technician, fieldType: FieldType.TEXT, isRequired: false },
+  { label: HEADER_FIELD_LABELS.model, fieldType: FieldType.TEXT, isRequired: false },
+  {
+    label: HEADER_FIELD_LABELS.contractNo,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
 ];
 
-function buildSlotFields(): FieldDef[] {
+const NUMBER_SLOT_FIELDS = new Set([
+  "Plan Quantity",
+  "Plan Sum",
+  "Actual Quantity",
+  "Actual Sum",
+  "Difference",
+  "Difference Sum",
+  "Defective Qty",
+]);
+
+function buildShiftSlotFields(slots: readonly string[]): FieldDef[] {
   const fields: FieldDef[] = [];
-  for (const slot of HOUR_SLOTS) {
+  for (const slot of slots) {
     for (const suffix of SLOT_FIELDS) {
       const isNumber = NUMBER_SLOT_FIELDS.has(suffix);
+      const isHotMelt = suffix === "Hot Melt Check/Refill";
       fields.push({
         label: `${slot} — ${suffix}`,
-        fieldType: isNumber ? FieldType.NUMBER : FieldType.TEXT,
+        fieldType: isHotMelt ? FieldType.DROPDOWN : isNumber ? FieldType.NUMBER : FieldType.TEXT,
         isRequired: false,
-        minValue: isNumber && !suffix.includes("Difference") ? 0 : undefined,
+        minValue:
+          isNumber && !suffix.includes("Difference") && suffix !== "Defective Qty"
+            ? 0
+            : isNumber && suffix === "Defective Qty"
+              ? 0
+              : undefined,
+        options: isHotMelt ? HOT_MELT_OPTIONS : undefined,
       });
     }
   }
   return fields;
 }
 
-const SUMMARY_FIELDS: FieldDef[] = [
-  { label: "Start Count", fieldType: FieldType.NUMBER, isRequired: false },
-  { label: "End Count", fieldType: FieldType.NUMBER, isRequired: false },
+const SIGN_OFF_FIELDS: FieldDef[] = [
+  {
+    label: HEADER_FIELD_LABELS.approvedBy,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
+  {
+    label: HEADER_FIELD_LABELS.endShiftNotes,
+    fieldType: FieldType.TEXTAREA,
+    isRequired: false,
+  },
 ];
 
-const SIGN_OFF_FIELDS: FieldDef[] = [
-  { label: "Approved By (Manager)", fieldType: FieldType.TEXT, isRequired: false },
+const ALL_V2_FIELDS: FieldDef[] = [
+  ...HEADER_FIELDS,
+  ...buildShiftSlotFields(SHIFT_1_SLOTS),
+  ...buildShiftSlotFields(SHIFT_2_SLOTS),
+  ...SIGN_OFF_FIELDS,
 ];
 
 async function createFields(
@@ -118,11 +144,90 @@ async function createFields(
                 },
               }
             : undefined,
+        options: field.options
+          ? {
+              create: field.options.map((opt, order) => ({
+                value: opt.value,
+                label: opt.label,
+                order,
+              })),
+            }
+          : undefined,
       },
     });
   }
   console.log(`  ✓ ${sectionName}: ${fields.length} field(s) created`);
   return startOrder + fields.length;
+}
+
+async function versionHasV2Schema(formVersionId: string): Promise<boolean> {
+  const marker = await prisma.formField.findFirst({
+    where: { formVersionId, label: V2_MARKER },
+  });
+  return marker != null;
+}
+
+async function resolveForm(adminId: string) {
+  let form = await prisma.form.findFirst({
+    where: { name: FORM_NAME },
+    include: { versions: { orderBy: { versionNumber: "desc" } } },
+  });
+
+  if (!form) {
+    const legacy = await prisma.form.findFirst({
+      where: { name: LEGACY_FORM_NAME },
+      include: { versions: { orderBy: { versionNumber: "desc" } } },
+    });
+    if (legacy) {
+      form = await prisma.form.update({
+        where: { id: legacy.id },
+        data: {
+          name: FORM_NAME,
+          department: "Assembly",
+          description:
+            "Two-shift production output monitor with plan vs actual tracking, defective qty, hot melt checks, and manager sign-off.",
+          status: FormStatus.PUBLISHED,
+        },
+        include: { versions: { orderBy: { versionNumber: "desc" } } },
+      });
+      console.log(`  ✓ Renamed legacy form to "${FORM_NAME}" (id: ${form.id})`);
+    }
+  }
+
+  if (!form) {
+    form = await prisma.form.create({
+      data: {
+        name: FORM_NAME,
+        department: "Assembly",
+        description:
+          "Two-shift production output monitor with plan vs actual tracking, defective qty, hot melt checks, and manager sign-off.",
+        status: FormStatus.PUBLISHED,
+        createdBy: adminId,
+        versions: {
+          create: {
+            versionNumber: 1,
+            publishedAt: new Date(),
+          },
+        },
+      },
+      include: { versions: { orderBy: { versionNumber: "desc" } } },
+    });
+    console.log(`  ✓ Form and version 1 created (id: ${form.id})`);
+    return { form, targetVersionNumber: 1, isNewForm: true };
+  }
+
+  await prisma.form.update({
+    where: { id: form.id },
+    data: { department: "Assembly", status: FormStatus.PUBLISHED },
+  });
+
+  const latest = form.versions[0];
+  if (latest && (await versionHasV2Schema(latest.id))) {
+    return { form, targetVersionNumber: null, isNewForm: false };
+  }
+
+  const nextVersionNumber = latest ? latest.versionNumber + 1 : 1;
+  return { form, targetVersionNumber: nextVersionNumber, isNewForm: false };
 }
 
 async function main() {
@@ -134,49 +239,46 @@ async function main() {
   }
   console.log(`  ✓ Found admin user: ${admin.fullName}`);
 
-  const existing = await prisma.form.findFirst({ where: { name: FORM_NAME } });
-  if (existing) {
-    console.log(`\n  ⚠ Form "${FORM_NAME}" already exists (id: ${existing.id}). Skipping.`);
+  const { form, targetVersionNumber, isNewForm } = await resolveForm(admin.id);
+
+  if (targetVersionNumber === null) {
+    console.log(`\n  ⚠ "${FORM_NAME}" already has the latest schema. Skipping.`);
     return;
   }
 
-  let formId: string;
   let formVersionId: string;
 
-  const form = await prisma.form.create({
-    data: {
-      name: FORM_NAME,
-      description:
-        "Hourly production output monitor with plan vs actual tracking and manager sign-off.",
-      status: FormStatus.PUBLISHED,
-      createdBy: admin.id,
-      versions: {
-        create: {
-          versionNumber: 1,
-          publishedAt: new Date(),
-        },
+  if (isNewForm) {
+    formVersionId = form.versions[0]!.id;
+  } else {
+    const version = await prisma.formVersion.create({
+      data: {
+        formId: form.id,
+        versionNumber: targetVersionNumber,
+        publishedAt: new Date(),
       },
-    },
-    include: { versions: true },
-  });
-  formId = form.id;
-  formVersionId = form.versions[0].id;
-  console.log(`  ✓ Form and version 1 created (form id: ${formId})`);
-
-  let order = 1;
-
-  try {
-    order = await createFields(formVersionId, HEADER_FIELDS, order, "Header Section");
-    order = await createFields(formVersionId, buildSlotFields(), order, "Production Output Monitor");
-    order = await createFields(formVersionId, SUMMARY_FIELDS, order, "Summary Section");
-    order = await createFields(formVersionId, SIGN_OFF_FIELDS, order, "Sign-off Section");
-  } catch (error) {
-    console.error("\n  Rolling back form due to field creation failure...", error);
-    await prisma.form.delete({ where: { id: formId } });
-    throw new Error("Seed aborted — form rolled back");
+    });
+    formVersionId = version.id;
+    console.log(`  ✓ Form version ${targetVersionNumber} created`);
   }
 
-  console.log(`\n✓ "${FORM_NAME}" seeded successfully with ${order - 1} fields.`);
+  try {
+    await createFields(formVersionId, ALL_V2_FIELDS, 1, "All sections");
+  } catch (error) {
+    if (isNewForm) {
+      console.error("\n  Rolling back form due to field creation failure...", error);
+      await prisma.form.delete({ where: { id: form.id } });
+    } else {
+      console.error("\n  Rolling back version due to field creation failure...", error);
+      await prisma.formVersion.delete({ where: { id: formVersionId } });
+    }
+    throw new Error("Seed aborted — rolled back");
+  }
+
+  console.log(
+    `\n✓ "${FORM_NAME}" seeded successfully (version ${targetVersionNumber}, ${ALL_V2_FIELDS.length} fields).`,
+  );
+  console.log("  Existing submissions on older versions were not modified.");
 }
 
 main()
