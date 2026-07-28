@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { useIsClient } from "@/hooks/use-is-client";
 import { cn } from "@/lib/utils";
 
 export type CollapsibleNavChild = {
@@ -29,6 +30,16 @@ function isPatternActive(pathname: string, patterns: RegExp[]) {
   return patterns.some((pattern) => pattern.test(pathname));
 }
 
+function readStoredOpen(storageKey: string, defaultOpen: boolean): boolean {
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (stored !== null) return stored === "true";
+  } catch {
+    // ignore
+  }
+  return defaultOpen;
+}
+
 export function CollapsibleNavItem({
   label,
   icon: Icon,
@@ -41,34 +52,26 @@ export function CollapsibleNavItem({
   defaultOpen = true,
   fallbackHref = "/forms/assembly",
 }: CollapsibleNavItemProps) {
+  const isClient = useIsClient();
+  const [open, setOpen] = useState(defaultOpen);
+
   const parentActive = isPatternActive(pathname, parentActivePatterns);
   const childActive = subItems.some((child) =>
     isPatternActive(pathname, child.activePatterns),
   );
-  const isActive = parentActive || childActive;
-
-  const [open, setOpen] = useState(defaultOpen);
-  const [mounted, setMounted] = useState(false);
+  const isActive = isClient && (parentActive || childActive);
 
   useEffect(() => {
-    setMounted(true);
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored !== null) {
-        setOpen(stored === "true");
-      }
-    } catch {
-      // ignore
-    }
-  }, [storageKey]);
+    if (!isClient) return;
+    setOpen(readStoredOpen(storageKey, defaultOpen));
+  }, [isClient, storageKey, defaultOpen]);
 
   useEffect(() => {
-    if (childActive) {
-      setOpen(true);
-    }
-  }, [childActive]);
+    if (!isClient || !childActive) return;
+    setOpen(true);
+  }, [isClient, childActive]);
 
-  function toggleOpen() {
+  const toggleOpen = useCallback(() => {
     setOpen((prev) => {
       const next = !prev;
       try {
@@ -78,7 +81,9 @@ export function CollapsibleNavItem({
       }
       return next;
     });
-  }
+  }, [storageKey]);
+
+  const showChildren = isClient ? open : defaultOpen;
 
   const parentClass = cn(
     "flex w-full items-center rounded-md text-sm transition-colors duration-150",
@@ -102,8 +107,6 @@ export function CollapsibleNavItem({
     );
   }
 
-  const showChildren = mounted ? open : defaultOpen;
-
   return (
     <div>
       <button
@@ -126,7 +129,7 @@ export function CollapsibleNavItem({
         <div className="mt-1 space-y-0.5 pl-3">
           {subItems.map((child) => {
             const ChildIcon = child.icon;
-            const active = isPatternActive(pathname, child.activePatterns);
+            const active = isClient && isPatternActive(pathname, child.activePatterns);
 
             return (
               <Link

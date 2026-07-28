@@ -20,6 +20,7 @@ import {
   type FormDepartment,
 } from "@/lib/constants/form-departments";
 import { CollapsibleNavItem } from "@/components/layout/CollapsibleNavItem";
+import { useIsClient } from "@/hooks/use-is-client";
 import { cn } from "@/lib/utils";
 import { userRoleLabels } from "@/lib/constants";
 import { signOutAction } from "@/lib/actions/auth.actions";
@@ -278,8 +279,9 @@ function NavLinkItem({
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
+  const isClient = useIsClient();
   const Icon = item.icon;
-  const active = !item.disabled && isNavItemActive(pathname, item);
+  const active = isClient && !item.disabled && isNavItemActive(pathname, item);
 
   const itemClass = cn(
     "flex items-center rounded-md text-sm transition-colors duration-150",
