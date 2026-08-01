@@ -23,14 +23,9 @@ export default async function DashboardPage() {
     <PageContent>
       <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <DashboardGreeting userName={userName} />
-        {isAdmin ? (
-          <p className="text-xs text-muted-foreground">
-            Last updated:{" "}
-            {formatSubmissionDate(
-              (stats as Awaited<ReturnType<typeof getAdminDashboardStats>>).lastUpdated,
-            )}
-          </p>
-        ) : null}
+        <p className="text-xs text-muted-foreground">
+          Last updated: {formatSubmissionDate(stats.lastUpdated)}
+        </p>
       </div>
 
       {isAdmin ? (

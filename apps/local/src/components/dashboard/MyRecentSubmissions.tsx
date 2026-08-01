@@ -1,8 +1,15 @@
 import Link from "next/link";
-import type { RecentSubmission } from "@/lib/services/dashboard.service";
+import { SubmissionStatus } from "@prisma/client";
 import { formatSubmissionDate } from "@/lib/utils/dates";
 import { SubmissionStatusBadge } from "@/components/records/SubmissionStatusBadge";
 import { ButtonLink } from "@/components/ui/button-link";
+
+type RecentSubmission = {
+  id: string;
+  formName: string;
+  status: SubmissionStatus;
+  createdAt: Date;
+};
 
 type MyRecentSubmissionsProps = {
   submissions: RecentSubmission[];

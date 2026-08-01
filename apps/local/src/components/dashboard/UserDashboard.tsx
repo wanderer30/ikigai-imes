@@ -1,56 +1,52 @@
-import { AlertCircle, CheckCircle2, ClipboardList, Clock } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, Target } from "lucide-react";
 import type { getUserDashboardStats } from "@/lib/services/dashboard.service";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
-import { MyRecentSubmissions } from "@/components/dashboard/MyRecentSubmissions";
+import { RecentActivityFeed } from "@/components/dashboard/RecentActivityFeed";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { StatusBreakdownChart } from "@/components/dashboard/StatusBreakdownChart";
-import { SubmissionsOverTimeChart } from "@/components/dashboard/SubmissionsOverTimeChart";
 
 type UserDashboardProps = {
   stats: Awaited<ReturnType<typeof getUserDashboardStats>>;
 };
 
+function formatQty(value: number) {
+  return value.toLocaleString();
+}
+
 export function UserDashboard({ stats }: UserDashboardProps) {
+  const todayLabel = new Date().toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
-          title="My Records"
-          value={stats.totalMySubmissions}
-          icon={ClipboardList}
+          title="Planned Quantity"
+          value={formatQty(stats.plannedQty)}
+          subtitle={`My entries today · ${todayLabel}`}
+          icon={Target}
           color="blue"
         />
         <StatCard
-          title="Done"
-          value={stats.myDoneCount}
-          icon={CheckCircle2}
+          title="Actual Quantity"
+          value={formatQty(stats.actualQty)}
+          subtitle={`My entries today · ${todayLabel}`}
+          icon={ClipboardCheck}
           color="green"
         />
         <StatCard
-          title="Pending"
-          value={stats.myPendingCount}
-          icon={Clock}
-          color="yellow"
-        />
-        <StatCard
-          title="Needs Revision"
-          value={stats.myNeedsRevisionCount}
-          icon={AlertCircle}
-          color="orange"
+          title="Defective Quantity"
+          value={formatQty(stats.defectiveQty)}
+          subtitle={`My entries today · ${todayLabel}`}
+          icon={AlertTriangle}
+          color="red"
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <DashboardCard title="My Submissions This Week">
-          <SubmissionsOverTimeChart data={stats.mySubmissionsOverTime} />
-        </DashboardCard>
-        <DashboardCard title="My Status Breakdown">
-          <StatusBreakdownChart data={stats.myStatusBreakdown} />
-        </DashboardCard>
-      </div>
-
-      <DashboardCard title="My Recent Submissions">
-        <MyRecentSubmissions submissions={stats.myRecentSubmissions} />
+      <DashboardCard title="Recent Activity">
+        <RecentActivityFeed items={stats.recentActivity} />
       </DashboardCard>
     </div>
   );

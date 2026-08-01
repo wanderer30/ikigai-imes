@@ -11,6 +11,19 @@ export {
   shortRecordId,
 } from "./dates";
 export {
+  aggregateQuantitiesFromValues,
+  fieldMatchesSuffix,
+  getLocalDateKey,
+  getSubmissionDateFromValues,
+  isSubmissionForToday,
+  parseQuantityValue,
+  ACTUAL_FIELD_SUFFIXES,
+  DATE_FIELD_LABEL,
+  DEFECTIVE_FIELD_SUFFIXES,
+  PLANNED_FIELD_SUFFIXES,
+  type SubmissionValueRow,
+} from "./dashboard-quantities";
+export {
   UserRole,
   UserStatus,
   FormStatus,
