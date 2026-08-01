@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { getPublishedFormFieldsForFill } from "@/lib/services/form.service";
+import { getPCRAssemblyPrefillFromManagementBoard } from "@/lib/services/pcr-assembly-prefill.service";
 import { PCR_ASSEMBLY_FORM_NAME } from "@/lib/constants/production-control-record-assembly";
+import { requireAuth } from "@/lib/session";
 import { PCRAssemblyForm } from "@/components/forms/production-control-record-assembly/PCRAssemblyForm";
 
 type PageProps = {
@@ -9,6 +11,7 @@ type PageProps = {
 
 export default async function PCRAssemblyFillPage({ params }: PageProps) {
   const { formId } = await params;
+  const session = await requireAuth();
   const result = await getPublishedFormFieldsForFill(formId);
   if (!result) notFound();
 
@@ -16,11 +19,14 @@ export default async function PCRAssemblyFillPage({ params }: PageProps) {
     redirect(`/forms/${formId}/fill`);
   }
 
+  const shiftPrefill = await getPCRAssemblyPrefillFromManagementBoard(session.user.id);
+
   return (
     <PCRAssemblyForm
       formId={result.form.id}
       formVersionId={result.formVersionId}
       fields={result.fields}
+      shiftPrefill={shiftPrefill}
     />
   );
 }

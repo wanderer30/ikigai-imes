@@ -33,7 +33,9 @@ export const DEFECT_CATEGORIES = [
 ] as const;
 
 export const FOURM_ITEMS = ["Man", "Machine", "Method", "Material"] as const;
-export const SHIFTS = ["Shift 1", "Shift 2", "Shift 3"] as const;
+export const SHIFTS = ["Shift 1", "Shift 2"] as const;
+export const SHIFT_INDICES = [1, 2] as const;
+export type ShiftIndex = (typeof SHIFT_INDICES)[number];
 export const PARTS_COUNT = 23;
 
 export const YES_NO_VALUES = ["Yes", "No"] as const;
@@ -145,6 +147,7 @@ export const PCR_ASSEMBLY_FIELD_LABELS = {
   descriptionOfConcessions: "Description of Concessions",
   concessionDetails: "Concession Details",
   firstArticleContent: "First Article Content (when 4M Change)",
+  signOffRemarks: "Sign-off Remarks",
   confirmedBy: "Confirmed By (Supervisor)",
   approvedBy: "Approved By (Manager)",
   issuedBy: "Issued By (Supervisor/Group Head)",
@@ -159,7 +162,7 @@ export function getProcessFieldLabel(
 
 export function getDefectCategoryFieldLabel(
   category: (typeof DEFECT_CATEGORIES)[number],
-  shiftIndex: 1 | 2 | 3,
+  shiftIndex: ShiftIndex,
 ): string {
   return `${category} — Shift ${shiftIndex}`;
 }
@@ -170,7 +173,24 @@ export function getPartFieldLabel(partIndex: number, key: PartFieldKey): string 
 
 export function getFourMFieldLabel(
   item: (typeof FOURM_ITEMS)[number],
-  shiftIndex: 1 | 2 | 3,
+  shiftIndex: ShiftIndex,
 ): string {
   return `4M — ${item} — Shift ${shiftIndex}`;
 }
+
+export const DAY_SUMMARY_FIELD_LABELS = {
+  totalCompleted: "Total Completed (Day)",
+  totalDefectQuantity: "Total Defect Quantity (Day)",
+  startTimeDay: "Start Time (Day)",
+  endTimeDay: "End Time (Day)",
+} as const;
+
+export const FOURM_REMINDER_TEXT =
+  "*If YES, issue a 4M change point control sheet";
+
+/** Default shift times (HH:mm). Day summary uses datetime-local with production date. */
+export const SHIFT_DEFAULT_TIMES = {
+  shift1: { start: "06:15", end: "18:00" },
+  shift2: { start: "18:00", end: "06:00" },
+  day: { start: "06:15", end: "06:00" },
+} as const;

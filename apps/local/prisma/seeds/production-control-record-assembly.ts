@@ -1,12 +1,14 @@
 import { FieldType, FormStatus, PrismaClient } from "@prisma/client";
 import {
   ASSEMBLY_PROCESSES,
+  DAY_SUMMARY_FIELD_LABELS,
   DEFECT_CATEGORIES,
   FOURM_ITEMS,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
   PROCESS_FIELD_SUFFIXES,
   PART_FIELD_SUFFIXES,
+  SHIFT_INDICES,
 } from "../../src/lib/constants/production-control-record-assembly";
 
 const prisma = new PrismaClient();
@@ -81,7 +83,7 @@ function buildProcessFields(): FieldDef[] {
 function buildDefectCategoryFields(): FieldDef[] {
   const fields: FieldDef[] = [];
   for (const category of DEFECT_CATEGORIES) {
-    for (const shift of [1, 2, 3] as const) {
+    for (const shift of SHIFT_INDICES) {
       fields.push({
         label: `${category} — Shift ${shift}`,
         fieldType: FieldType.NUMBER,
@@ -112,7 +114,7 @@ function buildPartFields(): FieldDef[] {
 function buildFourMFields(): FieldDef[] {
   const fields: FieldDef[] = [];
   for (const item of FOURM_ITEMS) {
-    for (const shift of [1, 2, 3] as const) {
+    for (const shift of SHIFT_INDICES) {
       fields.push({
         label: `4M — ${item} — Shift ${shift}`,
         fieldType: FieldType.DROPDOWN,
@@ -123,6 +125,31 @@ function buildFourMFields(): FieldDef[] {
   }
   return fields;
 }
+
+const DAY_SUMMARY_FIELDS: FieldDef[] = [
+  {
+    label: DAY_SUMMARY_FIELD_LABELS.totalCompleted,
+    fieldType: FieldType.NUMBER,
+    isRequired: false,
+    minValue: 0,
+  },
+  {
+    label: DAY_SUMMARY_FIELD_LABELS.totalDefectQuantity,
+    fieldType: FieldType.NUMBER,
+    isRequired: false,
+    minValue: 0,
+  },
+  {
+    label: DAY_SUMMARY_FIELD_LABELS.startTimeDay,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
+  {
+    label: DAY_SUMMARY_FIELD_LABELS.endTimeDay,
+    fieldType: FieldType.TEXT,
+    isRequired: false,
+  },
+];
 
 const SIGN_OFF_FIELDS: FieldDef[] = [
   {
@@ -138,9 +165,13 @@ const SIGN_OFF_FIELDS: FieldDef[] = [
   },
   {
     label: PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent,
-    fieldType: FieldType.DROPDOWN,
+    fieldType: FieldType.TEXTAREA,
     isRequired: false,
-    options: YES_NO_OPTIONS,
+  },
+  {
+    label: PCR_ASSEMBLY_FIELD_LABELS.signOffRemarks,
+    fieldType: FieldType.TEXTAREA,
+    isRequired: false,
   },
   { label: PCR_ASSEMBLY_FIELD_LABELS.confirmedBy, fieldType: FieldType.TEXT, isRequired: false },
   { label: PCR_ASSEMBLY_FIELD_LABELS.approvedBy, fieldType: FieldType.TEXT, isRequired: false },
@@ -150,6 +181,7 @@ const SIGN_OFF_FIELDS: FieldDef[] = [
 const ALL_FIELDS: FieldDef[] = [
   ...HEADER_FIELDS,
   ...buildProcessFields(),
+  ...DAY_SUMMARY_FIELDS,
   ...buildDefectCategoryFields(),
   ...buildPartFields(),
   ...buildFourMFields(),

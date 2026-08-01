@@ -4,6 +4,7 @@ import {
   ASSEMBLY_PROCESSES,
   DEFECT_CATEGORIES,
   FOURM_ITEMS,
+  FOURM_REMINDER_TEXT,
   PARTS_COUNT,
   SHIFTS,
   type YesNoValue,
@@ -14,6 +15,7 @@ import {
   usePCRAssembly,
   type FormFieldRef,
 } from "@/components/forms/production-control-record-assembly/usePCRAssembly";
+import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { CheckCircle2, Printer } from "lucide-react";
 
@@ -21,6 +23,7 @@ type PCRAssemblyFormProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
+  shiftPrefill?: PCRAssemblyShiftPrefill | null;
 };
 
 const cellInputClass =
@@ -29,6 +32,11 @@ const cellInputClass =
 const readOnlyClass =
   "w-full border-none bg-gray-100 p-1 text-sm font-medium text-center text-gray-500 outline-none dark:bg-gray-800 dark:text-gray-400";
 
+const multilineClass = cn(
+  cellInputClass,
+  "w-full resize-none rounded border border-gray-200 p-2 dark:border-gray-700",
+);
+
 const borderClass = "border-gray-300 dark:border-gray-600";
 
 const thClass = cn(
@@ -36,7 +44,6 @@ const thClass = cn(
 );
 
 const tdClass = cn("border border-gray-300 p-1 dark:border-gray-600");
-
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
@@ -71,11 +78,16 @@ function YesNoRadio({
   );
 }
 
-export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFormProps) {
+export function PCRAssemblyForm({
+  formId,
+  formVersionId,
+  fields,
+  shiftPrefill,
+}: PCRAssemblyFormProps) {
   const {
     form,
-    processSummaries,
-    processGrandTotals,
+    dayTotals,
+    displayNumber,
     defectCategoryTotals,
     showConcessionDetails,
     isSubmitting,
@@ -83,7 +95,7 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
-  } = usePCRAssembly({ formId, formVersionId, fields });
+  } = usePCRAssembly({ formId, formVersionId, fields, shiftPrefill });
 
   const {
     register,
@@ -143,7 +155,6 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
           )}
         >
           <div className="pcr-assembly-page-1">
-            <SectionDivider title="Header" />
             <div className={cn("flex items-start justify-between border-b px-4 py-2", borderClass)}>
               <div className="text-xs text-gray-500 dark:text-gray-400">
                 <p className="font-semibold text-gray-700 dark:text-gray-300">STANLEY</p>
@@ -157,7 +168,6 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
               <p className="text-xs text-gray-500 dark:text-gray-400">Page 1 of 2</p>
             </div>
 
-            {/* Header */}
             <div className={cn("grid grid-cols-12 border-b text-sm", borderClass)}>
               <div className={cn("col-span-3 border-r p-2", borderClass)}>
                 <label className="mb-0.5 block text-xs font-semibold">M.O. No.</label>
@@ -203,47 +213,40 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
             </div>
 
             <SectionDivider title="Production Results" />
-            {/* Production Results */}
             <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
               PRODUCTION RESULTS
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] border-collapse text-sm">
+              <table className="w-full min-w-[1100px] border-collapse text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-900">
-                    <th className={cn(thClass, "min-w-[140px]")}>Process</th>
-                    <th className={thClass}>Workers</th>
-                    <th className={thClass}>Start Time</th>
-                    <th className={thClass}>End Time</th>
-                    <th className={thClass}>Break (min)</th>
+                    <th className={cn(thClass, "min-w-[72px]")}>Shift</th>
                     <th className={thClass}>Comp. Qty</th>
                     <th className={thClass}>Defect Qty</th>
-                    <th className={thClass}>Total Comp.</th>
-                    <th className={thClass}>Inspector</th>
+                    <th className={thClass}>Start Time</th>
+                    <th className={thClass}>End Time</th>
+                    <th className={thClass}>Workers</th>
+                    {ASSEMBLY_PROCESSES.map((name, i) => (
+                      <th key={name} className={cn(thClass, "min-w-[72px]")}>
+                        Process {i + 1}
+                        <span className="block font-normal text-[10px]">{name}</span>
+                      </th>
+                    ))}
+                    <th className={thClass}>Prod. Inspector</th>
+                    <th className={thClass}>Line Nurse</th>
+                    <th className={thClass}>Break (min)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ASSEMBLY_PROCESSES.map((processName, index) => (
-                    <tr key={processName}>
-                      <td className={cn(tdClass, "text-xs font-medium")}>{processName}</td>
+                  {SHIFTS.map((shiftLabel, shiftIndex) => (
+                    <tr key={shiftLabel}>
+                      <td className={cn(tdClass, "text-xs font-medium")}>{shiftLabel}</td>
                       <td className={tdClass}>
                         <input
                           type="number"
                           min={0}
                           className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.numberOfWorkers`)}
-                        />
-                      </td>
-                      <td className={tdClass}>
-                        <input
-                          className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.startTime`)}
-                        />
-                      </td>
-                      <td className={tdClass}>
-                        <input
-                          className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.endTime`)}
+                          {...register(`productionShifts.${shiftIndex}.completedQuantity`)}
                         />
                       </td>
                       <td className={tdClass}>
@@ -251,7 +254,21 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                           type="number"
                           min={0}
                           className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.breakTimeMinutes`)}
+                          {...register(`productionShifts.${shiftIndex}.defectQuantity`)}
+                        />
+                      </td>
+                      <td className={tdClass}>
+                        <input
+                          type="datetime-local"
+                          className={cn(cellInputClass, "text-center text-xs")}
+                          {...register(`productionShifts.${shiftIndex}.startTime`)}
+                        />
+                      </td>
+                      <td className={tdClass}>
+                        <input
+                          type="datetime-local"
+                          className={cn(cellInputClass, "text-center text-xs")}
+                          {...register(`productionShifts.${shiftIndex}.endTime`)}
                         />
                       </td>
                       <td className={tdClass}>
@@ -259,7 +276,31 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                           type="number"
                           min={0}
                           className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.completedQuantity`)}
+                          {...register(`productionShifts.${shiftIndex}.numberOfWorkers`)}
+                        />
+                      </td>
+                      {ASSEMBLY_PROCESSES.map((_, processIndex) => (
+                        <td key={processIndex} className={tdClass}>
+                          <input
+                            type="number"
+                            min={0}
+                            className={cn(cellInputClass, "text-center")}
+                            {...register(
+                              `productionShifts.${shiftIndex}.processQuantities.${processIndex}`,
+                            )}
+                          />
+                        </td>
+                      ))}
+                      <td className={tdClass}>
+                        <input
+                          className={cn(cellInputClass, "text-center")}
+                          {...register(`productionShifts.${shiftIndex}.productionInspector`)}
+                        />
+                      </td>
+                      <td className={tdClass}>
+                        <input
+                          className={cn(cellInputClass, "text-center")}
+                          {...register(`productionShifts.${shiftIndex}.lineNurse`)}
                         />
                       </td>
                       <td className={tdClass}>
@@ -267,42 +308,19 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                           type="number"
                           min={0}
                           className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.defectQuantity`)}
-                        />
-                      </td>
-                      <td className={tdClass}>
-                        <input
-                          className={readOnlyClass}
-                          readOnly
-                          tabIndex={-1}
-                          value={processSummaries[index]?.totalCompleted ?? 0}
-                        />
-                      </td>
-                      <td className={tdClass}>
-                        <input
-                          className={cn(cellInputClass, "text-center")}
-                          {...register(`processes.${index}.productionInspector`)}
+                          {...register(`productionShifts.${shiftIndex}.breakTimeMinutes`)}
                         />
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-gray-100 font-semibold dark:bg-gray-800">
-                    <td className={cn(tdClass, "text-center")}>Grand Totals</td>
+                    <td className={cn(tdClass, "text-center text-xs")}>Day Summary</td>
                     <td className={tdClass}>
                       <input
                         className={readOnlyClass}
                         readOnly
                         tabIndex={-1}
-                        value={processGrandTotals.workers}
-                      />
-                    </td>
-                    <td className={tdClass} colSpan={3} />
-                    <td className={tdClass}>
-                      <input
-                        className={readOnlyClass}
-                        readOnly
-                        tabIndex={-1}
-                        value={processGrandTotals.completed}
+                        value={displayNumber(dayTotals.totalCompleted)}
                       />
                     </td>
                     <td className={tdClass}>
@@ -310,36 +328,40 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                         className={readOnlyClass}
                         readOnly
                         tabIndex={-1}
-                        value={processGrandTotals.defect}
+                        value={displayNumber(dayTotals.totalDefect)}
                       />
                     </td>
                     <td className={tdClass}>
                       <input
-                        className={readOnlyClass}
-                        readOnly
-                        tabIndex={-1}
-                        value={processGrandTotals.totalCompleted}
+                        type="datetime-local"
+                        className={cn(cellInputClass, "text-center text-xs")}
+                        {...register("daySummary.startTimeDay")}
                       />
                     </td>
-                    <td className={tdClass} />
+                    <td className={tdClass}>
+                      <input
+                        type="datetime-local"
+                        className={cn(cellInputClass, "text-center text-xs")}
+                        {...register("daySummary.endTimeDay")}
+                      />
+                    </td>
+                    <td className={tdClass} colSpan={ASSEMBLY_PROCESSES.length + 4} />
                   </tr>
                 </tbody>
               </table>
             </div>
 
             <SectionDivider title="In-Process Defects" />
-            {/* In-Process Defects */}
             <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
               QUANTITY OF IN-PROCESS DEFECTS
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] border-collapse text-sm">
+              <table className="w-full min-w-[600px] border-collapse text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-900">
                     <th className={cn(thClass, "min-w-[220px]")}>Category</th>
                     <th className={thClass}>Shift 1</th>
                     <th className={thClass}>Shift 2</th>
-                    <th className={thClass}>Shift 3</th>
                     <th className={thClass}>Total</th>
                   </tr>
                 </thead>
@@ -347,7 +369,7 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                   {DEFECT_CATEGORIES.map((category, index) => (
                     <tr key={category}>
                       <td className={cn(tdClass, "text-xs")}>{category}</td>
-                      {(["shift1", "shift2", "shift3"] as const).map((shiftKey) => (
+                      {(["shift1", "shift2"] as const).map((shiftKey) => (
                         <td key={shiftKey} className={tdClass}>
                           <input
                             type="number"
@@ -362,7 +384,7 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                           className={readOnlyClass}
                           readOnly
                           tabIndex={-1}
-                          value={defectCategoryTotals[index]?.total ?? 0}
+                          value={displayNumber(defectCategoryTotals[index]?.total ?? 0)}
                         />
                       </td>
                     </tr>
@@ -372,11 +394,13 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
             </div>
 
             <SectionDivider title="4M & Concessions" />
-            {/* 4M + Concessions */}
             <div className={cn("grid grid-cols-2 border-t", borderClass)}>
               <div className={cn("border-r", borderClass)}>
                 <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
                   4M CHANGES
+                </p>
+                <p className="border-b px-3 py-1 text-xs italic text-amber-700 dark:text-amber-400">
+                  {FOURM_REMINDER_TEXT}
                 </p>
                 <table className="w-full border-collapse text-sm">
                   <thead>
@@ -393,7 +417,7 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                     {FOURM_ITEMS.map((item) => (
                       <tr key={item}>
                         <td className={cn(tdClass, "font-medium")}>{item}</td>
-                        {(["shift1", "shift2", "shift3"] as const).map((shiftKey) => (
+                        {(["shift1", "shift2"] as const).map((shiftKey) => (
                           <td key={shiftKey} className={tdClass}>
                             <YesNoRadio
                               name={`fourM-${item}-${shiftKey}`}
@@ -433,26 +457,18 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
                   {showConcessionDetails && (
                     <div>
                       <label className="mb-1 block text-xs font-semibold">Concession Details</label>
-                      <textarea
-                        rows={3}
-                        className={cn(
-                          cellInputClass,
-                          "w-full resize-none rounded border border-gray-200 p-2 dark:border-gray-700",
-                        )}
-                        {...register("concessionDetails")}
-                      />
+                      <textarea rows={3} className={multilineClass} {...register("concessionDetails")} />
                     </div>
                   )}
                   <div>
                     <label className="mb-1 block text-xs font-semibold">
                       First Article Content (when 4M Change)
                     </label>
-                    <YesNoRadio
-                      name="firstArticleContent"
-                      value={watch("firstArticleContent") as YesNoValue}
-                      onChange={(val) =>
-                        setValue("firstArticleContent", val, { shouldDirty: true })
-                      }
+                    <textarea
+                      rows={3}
+                      className={multilineClass}
+                      placeholder="Describe first article content..."
+                      {...register("firstArticleContent")}
                     />
                   </div>
                 </div>
@@ -460,7 +476,12 @@ export function PCRAssemblyForm({ formId, formVersionId, fields }: PCRAssemblyFo
             </div>
 
             <SectionDivider title="Sign-off" />
-            {/* Sign-off */}
+            <div className="space-y-2 p-3 text-sm">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Sign-off Remarks</label>
+                <textarea rows={3} className={multilineClass} {...register("signOffRemarks")} />
+              </div>
+            </div>
             <div className={cn("grid grid-cols-3 border-t text-sm", borderClass)}>
               <div className={cn("border-r p-2", borderClass)}>
                 <label className="mb-0.5 block text-xs font-semibold">

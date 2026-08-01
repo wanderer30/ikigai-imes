@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,12 +9,14 @@ import { createSubmissionAction } from "@/lib/actions/submission.actions";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
   ASSEMBLY_PROCESSES,
+  DAY_SUMMARY_FIELD_LABELS,
   DEFECT_CATEGORIES,
   FOURM_ITEMS,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
-  PROCESS_FIELD_KEYS,
   PART_FIELD_KEYS,
+  PROCESS_FIELD_KEYS,
+  SHIFT_DEFAULT_TIMES,
   type PartFieldKey,
   type ProcessFieldKey,
   type YesNoValue,
@@ -23,6 +25,7 @@ import {
   getPartFieldLabel,
   getProcessFieldLabel,
 } from "@/lib/constants/production-control-record-assembly";
+import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 
 const preprocessOptionalNumber = (val: unknown) => {
   if (val === "" || val === null || val === undefined) return "";
@@ -38,22 +41,21 @@ const optionalNumber = z.preprocess(
 const yesNoOptional = z.enum(["Yes", "No", ""]).optional();
 const yesNoRequired = z.enum(["Yes", "No"], { error: "Please select Yes or No" });
 
-const processFieldSchema = z.object({
-  numberOfWorkers: optionalNumber,
-  startTime: z.string().optional(),
-  endTime: z.string().optional(),
-  breakTimeMinutes: optionalNumber,
+const shiftProductionSchema = z.object({
   completedQuantity: optionalNumber,
   defectQuantity: optionalNumber,
-  totalCompletedQuantity: optionalNumber,
-  totalDefectQuantity: optionalNumber,
+  startTime: z.string().optional(),
+  endTime: z.string().optional(),
+  numberOfWorkers: optionalNumber,
+  processQuantities: z.array(optionalNumber).length(ASSEMBLY_PROCESSES.length),
   productionInspector: z.string().optional(),
+  lineNurse: z.string().optional(),
+  breakTimeMinutes: optionalNumber,
 });
 
 const defectCategorySchema = z.object({
   shift1: optionalNumber,
   shift2: optionalNumber,
-  shift3: optionalNumber,
 });
 
 const partFieldSchema = z.object({
@@ -71,7 +73,11 @@ const partFieldSchema = z.object({
 const fourMShiftSchema = z.object({
   shift1: yesNoOptional,
   shift2: yesNoOptional,
-  shift3: yesNoOptional,
+});
+
+const daySummarySchema = z.object({
+  startTimeDay: z.string().optional(),
+  endTimeDay: z.string().optional(),
 });
 
 const pcrAssemblySchema = z.object({
@@ -82,7 +88,8 @@ const pcrAssemblySchema = z.object({
   productionPlanQuantity: optionalNumber,
   partName: z.string().min(1, "Part Name is required"),
   partNumber: z.string().min(1, "Part Number is required"),
-  processes: z.array(processFieldSchema).length(ASSEMBLY_PROCESSES.length),
+  productionShifts: z.array(shiftProductionSchema).length(2),
+  daySummary: daySummarySchema,
   defectCategories: z.array(defectCategorySchema).length(DEFECT_CATEGORIES.length),
   parts: z.array(partFieldSchema).length(PARTS_COUNT),
   fourM: z.object({
@@ -93,14 +100,15 @@ const pcrAssemblySchema = z.object({
   }),
   descriptionOfConcessions: yesNoRequired,
   concessionDetails: z.string().optional(),
-  firstArticleContent: yesNoOptional,
+  firstArticleContent: z.string().optional(),
+  signOffRemarks: z.string().optional(),
   confirmedBy: z.string().optional(),
   approvedBy: z.string().optional(),
   issuedBy: z.string().optional(),
 });
 
 export type PCRAssemblyFormValues = z.infer<typeof pcrAssemblySchema>;
-export type ProcessRowValues = PCRAssemblyFormValues["processes"][number];
+export type ShiftProductionRowValues = PCRAssemblyFormValues["productionShifts"][number];
 export type DefectCategoryRowValues = PCRAssemblyFormValues["defectCategories"][number];
 export type PartRowValues = PCRAssemblyFormValues["parts"][number];
 
@@ -113,24 +121,44 @@ type UsePCRAssemblyProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
+  shiftPrefill?: PCRAssemblyShiftPrefill | null;
 };
 
-function emptyProcess(): ProcessRowValues {
+function getTodayDateString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function toDatetimeLocal(dateStr: string, time: string, addDays = 0): string {
+  const base = dateStr || getTodayDateString();
+  const [y, m, d] = base.split("-").map(Number);
+  const date = new Date(y!, m! - 1, d!);
+  date.setDate(date.getDate() + addDays);
+  const [hh, mm] = time.split(":");
+  date.setHours(Number(hh), Number(mm), 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function emptyShiftProduction(): ShiftProductionRowValues {
   return {
-    numberOfWorkers: "",
-    startTime: "",
-    endTime: "",
-    breakTimeMinutes: "",
     completedQuantity: "",
     defectQuantity: "",
-    totalCompletedQuantity: "",
-    totalDefectQuantity: "",
+    startTime: "",
+    endTime: "",
+    numberOfWorkers: "",
+    processQuantities: ASSEMBLY_PROCESSES.map(() => "" as const),
     productionInspector: "",
+    lineNurse: "",
+    breakTimeMinutes: "",
   };
 }
 
 function emptyDefectCategory(): DefectCategoryRowValues {
-  return { shift1: "", shift2: "", shift3: "" };
+  return { shift1: "", shift2: "" };
 }
 
 function emptyPart(): PartRowValues {
@@ -148,19 +176,32 @@ function emptyPart(): PartRowValues {
 }
 
 function emptyFourMShifts() {
-  return { shift1: "" as YesNoValue, shift2: "" as YesNoValue, shift3: "" as YesNoValue };
+  return { shift1: "" as YesNoValue, shift2: "" as YesNoValue };
 }
 
-function buildDefaultValues(): PCRAssemblyFormValues {
+function buildDefaultValues(productionDate?: string): PCRAssemblyFormValues {
+  const date = productionDate || getTodayDateString();
+  const shift1 = emptyShiftProduction();
+  shift1.startTime = toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.shift1.start);
+  shift1.endTime = toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.shift1.end);
+
+  const shift2 = emptyShiftProduction();
+  shift2.startTime = toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.shift2.start);
+  shift2.endTime = toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.shift2.end, 1);
+
   return {
     moNo: "",
     creationDate: "",
-    productionDate: "",
+    productionDate: date,
     productionInstruction: "",
     productionPlanQuantity: "",
     partName: "",
     partNumber: "",
-    processes: ASSEMBLY_PROCESSES.map(() => emptyProcess()),
+    productionShifts: [shift1, shift2],
+    daySummary: {
+      startTimeDay: toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.day.start),
+      endTimeDay: toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.day.end, 1),
+    },
     defectCategories: DEFECT_CATEGORIES.map(() => emptyDefectCategory()),
     parts: Array.from({ length: PARTS_COUNT }, () => emptyPart()),
     fourM: {
@@ -172,10 +213,32 @@ function buildDefaultValues(): PCRAssemblyFormValues {
     descriptionOfConcessions: "No",
     concessionDetails: "",
     firstArticleContent: "",
+    signOffRemarks: "",
     confirmedBy: "",
     approvedBy: "",
     issuedBy: "",
   };
+}
+
+function applyShiftPrefill(
+  defaults: PCRAssemblyFormValues,
+  prefill: PCRAssemblyShiftPrefill,
+): PCRAssemblyFormValues {
+  const shifts: ShiftProductionRowValues[] = defaults.productionShifts.map((row, index) => {
+    if (index === 0) {
+      return {
+        ...row,
+        completedQuantity: prefill.shift1Completed > 0 ? prefill.shift1Completed : ("" as const),
+        defectQuantity: prefill.shift1Defect > 0 ? prefill.shift1Defect : ("" as const),
+      };
+    }
+    return {
+      ...row,
+      completedQuantity: prefill.shift2Completed > 0 ? prefill.shift2Completed : ("" as const),
+      defectQuantity: prefill.shift2Defect > 0 ? prefill.shift2Defect : ("" as const),
+    };
+  });
+  return { ...defaults, productionShifts: shifts };
 }
 
 function draftStorageKey(formId: string) {
@@ -187,19 +250,19 @@ function toNumber(value: number | "" | undefined): number {
   return value;
 }
 
-function effectiveProcessTotal(
-  row: ProcessRowValues,
-  key: "totalCompletedQuantity" | "totalDefectQuantity",
-  sourceKey: "completedQuantity" | "defectQuantity",
-): number {
-  const total = row[key];
-  if (total !== "" && total !== undefined) return toNumber(total);
-  return toNumber(row[sourceKey]);
+function displayNumber(value: number): string {
+  return value === 0 ? "—" : String(value);
 }
 
-export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssemblyProps) {
+export function usePCRAssembly({
+  formId,
+  formVersionId,
+  fields,
+  shiftPrefill,
+}: UsePCRAssemblyProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const prefillAppliedRef = useRef(false);
 
   const fieldIdByLabel = useMemo(
     () => new Map(fields.map((field) => [field.label, field.id])),
@@ -213,88 +276,49 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
 
   const watched = useWatch({ control: form.control });
 
-  const processSummaries = useMemo(() => {
-    return (watched.processes ?? []).map((row) => ({
-      workers: toNumber(row?.numberOfWorkers),
-      completed: toNumber(row?.completedQuantity),
-      defect: toNumber(row?.defectQuantity),
-      totalCompleted: effectiveProcessTotal(
-        row ?? emptyProcess(),
-        "totalCompletedQuantity",
-        "completedQuantity",
-      ),
-      totalDefect: effectiveProcessTotal(
-        row ?? emptyProcess(),
-        "totalDefectQuantity",
-        "defectQuantity",
-      ),
-    }));
-  }, [watched.processes]);
-
-  const processGrandTotals = useMemo(
-    () => ({
-      workers: processSummaries.reduce((sum, row) => sum + row.workers, 0),
-      completed: processSummaries.reduce((sum, row) => sum + row.completed, 0),
-      defect: processSummaries.reduce((sum, row) => sum + row.defect, 0),
-      totalCompleted: processSummaries.reduce((sum, row) => sum + row.totalCompleted, 0),
-      totalDefect: processSummaries.reduce((sum, row) => sum + row.totalDefect, 0),
-    }),
-    [processSummaries],
-  );
+  const dayTotals = useMemo(() => {
+    const shifts = watched.productionShifts ?? [];
+    const totalCompleted = shifts.reduce((sum, row) => sum + toNumber(row?.completedQuantity), 0);
+    const totalDefect = shifts.reduce((sum, row) => sum + toNumber(row?.defectQuantity), 0);
+    return { totalCompleted, totalDefect };
+  }, [watched.productionShifts]);
 
   const defectCategoryTotals = useMemo(() => {
     return (watched.defectCategories ?? []).map((row) => ({
       shift1: toNumber(row?.shift1),
       shift2: toNumber(row?.shift2),
-      shift3: toNumber(row?.shift3),
-      total: toNumber(row?.shift1) + toNumber(row?.shift2) + toNumber(row?.shift3),
+      total: toNumber(row?.shift1) + toNumber(row?.shift2),
     }));
   }, [watched.defectCategories]);
 
   const showConcessionDetails = watched.descriptionOfConcessions === "Yes";
 
-  useEffect(() => {
-    const processes = watched.processes ?? [];
-    processes.forEach((row, index) => {
-      if (!row) return;
-      const completed = row.completedQuantity;
-      const defect = row.defectQuantity;
-      const hasCompleted = completed !== "" && completed !== undefined;
-      const hasDefect = defect !== "" && defect !== undefined;
-
-      const nextTotalCompleted =
-        row.totalCompletedQuantity !== "" && row.totalCompletedQuantity !== undefined
-          ? row.totalCompletedQuantity
-          : hasCompleted
-            ? completed
-            : "";
-
-      const nextTotalDefect =
-        row.totalDefectQuantity !== "" && row.totalDefectQuantity !== undefined
-          ? row.totalDefectQuantity
-          : hasDefect
-            ? defect
-            : "";
-
-      if (nextTotalCompleted !== row.totalCompletedQuantity) {
-        form.setValue(`processes.${index}.totalCompletedQuantity`, nextTotalCompleted, {
-          shouldDirty: false,
-        });
-      }
-      if (nextTotalDefect !== row.totalDefectQuantity) {
-        form.setValue(`processes.${index}.totalDefectQuantity`, nextTotalDefect, {
-          shouldDirty: false,
-        });
-      }
-    });
-  }, [watched.processes, form]);
-
   const mapToSubmissionValues = useCallback(
     (values: PCRAssemblyFormValues) => {
-      const getFieldId = (label: string) => {
-        const id = fieldIdByLabel.get(label);
-        if (!id) throw new Error(`Field not found: ${label}`);
-        return id;
+      const resolveFieldId = (label: string, fallbacks: string[] = []) => {
+        for (const candidate of [label, ...fallbacks]) {
+          const id = fieldIdByLabel.get(candidate);
+          if (id) return id;
+        }
+        throw new Error(`Field not found: ${label}`);
+      };
+
+      const tryFieldId = (label: string, fallbacks: string[] = []): string | null => {
+        for (const candidate of [label, ...fallbacks]) {
+          const id = fieldIdByLabel.get(candidate);
+          if (id) return id;
+        }
+        return null;
+      };
+
+      const pushOptional = (
+        target: { fieldId: string; value: string | number | boolean | null }[],
+        label: string,
+        value: string | number | boolean | null,
+        fallbacks: string[] = [],
+      ) => {
+        const id = tryFieldId(label, fallbacks);
+        if (id) target.push({ fieldId: id, value });
       };
 
       const serializeOptionalNumber = (value: number | "" | undefined) => {
@@ -309,33 +333,48 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
 
       submissionValues.push(
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.moNo),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.moNo),
           value: serializeOptionalString(values.moNo),
         },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.creationDate),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.creationDate),
           value: serializeOptionalString(values.creationDate) || null,
         },
-        { fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.productionDate), value: values.productionDate },
+        { fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.productionDate), value: values.productionDate },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.productionInstruction),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.productionInstruction),
           value: serializeOptionalString(values.productionInstruction),
         },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.productionPlanQuantity),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.productionPlanQuantity),
           value: serializeOptionalNumber(values.productionPlanQuantity),
         },
-        { fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.partName), value: values.partName },
-        { fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.partNumber), value: values.partNumber },
+        { fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.partName), value: values.partName },
+        { fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.partNumber), value: values.partNumber },
       );
 
-      values.processes.forEach((row, index) => {
-        const process = ASSEMBLY_PROCESSES[index]!;
+      // Map each shift row to the corresponding process in the DB (process 1 & 2).
+      values.productionShifts.forEach((shiftRow, shiftIndex) => {
+        const process = ASSEMBLY_PROCESSES[shiftIndex]!;
+        const processRow = {
+          numberOfWorkers: shiftRow.numberOfWorkers,
+          startTime: shiftRow.startTime,
+          endTime: shiftRow.endTime,
+          breakTimeMinutes: shiftRow.breakTimeMinutes,
+          completedQuantity: shiftRow.completedQuantity,
+          defectQuantity: shiftRow.defectQuantity,
+          totalCompletedQuantity: shiftRow.completedQuantity,
+          totalDefectQuantity: shiftRow.defectQuantity,
+          productionInspector: [shiftRow.productionInspector, shiftRow.lineNurse]
+            .filter(Boolean)
+            .join(" / "),
+        };
+
         for (const key of PROCESS_FIELD_KEYS) {
-          const val = row[key as ProcessFieldKey];
+          const val = processRow[key as ProcessFieldKey];
           const label = getProcessFieldLabel(process, key as ProcessFieldKey);
           submissionValues.push({
-            fieldId: getFieldId(label),
+            fieldId: resolveFieldId(label),
             value:
               typeof val === "number"
                 ? val
@@ -346,14 +385,50 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
         }
       });
 
+      // Process column quantities: shift 1 → completed qty, shift 2 → defect qty per process.
+      values.productionShifts.forEach((shiftRow, shiftIndex) => {
+        shiftRow.processQuantities.forEach((qty, processIndex) => {
+          if (processIndex === shiftIndex) return;
+          const process = ASSEMBLY_PROCESSES[processIndex]!;
+          const key: ProcessFieldKey =
+            shiftIndex === 0 ? "completedQuantity" : "defectQuantity";
+          const label = getProcessFieldLabel(process, key);
+          const serialized = serializeOptionalNumber(qty);
+          if (serialized !== null) {
+            pushOptional(submissionValues, label, serialized);
+          }
+        });
+      });
+
+      pushOptional(
+        submissionValues,
+        DAY_SUMMARY_FIELD_LABELS.totalCompleted,
+        dayTotals.totalCompleted,
+      );
+      pushOptional(
+        submissionValues,
+        DAY_SUMMARY_FIELD_LABELS.totalDefectQuantity,
+        dayTotals.totalDefect,
+      );
+      pushOptional(
+        submissionValues,
+        DAY_SUMMARY_FIELD_LABELS.startTimeDay,
+        serializeOptionalString(values.daySummary.startTimeDay),
+      );
+      pushOptional(
+        submissionValues,
+        DAY_SUMMARY_FIELD_LABELS.endTimeDay,
+        serializeOptionalString(values.daySummary.endTimeDay),
+      );
+
       values.defectCategories.forEach((row, index) => {
         const category = DEFECT_CATEGORIES[index]!;
-        for (const shiftIndex of [1, 2, 3] as const) {
-          const shiftKey = shiftIndex === 1 ? "shift1" : shiftIndex === 2 ? "shift2" : "shift3";
+        for (const shiftIndex of [1, 2] as const) {
+          const shiftKey = shiftIndex === 1 ? "shift1" : "shift2";
           const val = row[shiftKey];
           const label = getDefectCategoryFieldLabel(category, shiftIndex);
           submissionValues.push({
-            fieldId: getFieldId(label),
+            fieldId: resolveFieldId(label),
             value: serializeOptionalNumber(val),
           });
         }
@@ -365,7 +440,7 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
           const val = row[key as PartFieldKey];
           const label = getPartFieldLabel(partIndex, key as PartFieldKey);
           submissionValues.push({
-            fieldId: getFieldId(label),
+            fieldId: resolveFieldId(label),
             value:
               typeof val === "number"
                 ? val
@@ -377,12 +452,12 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
       });
 
       for (const item of FOURM_ITEMS) {
-        for (const shiftKey of ["shift1", "shift2", "shift3"] as const) {
-          const shiftIndex = shiftKey === "shift1" ? 1 : shiftKey === "shift2" ? 2 : 3;
+        for (const shiftKey of ["shift1", "shift2"] as const) {
+          const shiftIndex = shiftKey === "shift1" ? 1 : 2;
           const label = getFourMFieldLabel(item, shiftIndex);
           const val = values.fourM[item][shiftKey];
           submissionValues.push({
-            fieldId: getFieldId(label),
+            fieldId: resolveFieldId(label),
             value: val || null,
           });
         }
@@ -390,36 +465,45 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
 
       submissionValues.push(
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.descriptionOfConcessions),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.descriptionOfConcessions),
           value: values.descriptionOfConcessions,
         },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.concessionDetails),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.concessionDetails),
           value: showConcessionDetails
             ? serializeOptionalString(values.concessionDetails)
             : null,
         },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent),
-          value: values.firstArticleContent || null,
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent),
+          value: serializeOptionalString(values.firstArticleContent),
         },
+      );
+
+      pushOptional(
+        submissionValues,
+        PCR_ASSEMBLY_FIELD_LABELS.signOffRemarks,
+        serializeOptionalString(values.signOffRemarks),
+      );
+
+      submissionValues.push(
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.confirmedBy),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.confirmedBy),
           value: serializeOptionalString(values.confirmedBy),
         },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.approvedBy),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.approvedBy),
           value: serializeOptionalString(values.approvedBy),
         },
         {
-          fieldId: getFieldId(PCR_ASSEMBLY_FIELD_LABELS.issuedBy),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.issuedBy),
           value: serializeOptionalString(values.issuedBy),
         },
       );
 
       return submissionValues;
     },
-    [fieldIdByLabel, showConcessionDetails],
+    [fieldIdByLabel, showConcessionDetails, dayTotals],
   );
 
   const handleSaveDraft = useCallback(() => {
@@ -460,44 +544,116 @@ export function usePCRAssembly({ formId, formVersionId, fields }: UsePCRAssembly
   const resetForAnother = useCallback(() => {
     form.reset(buildDefaultValues());
     setIsSuccess(false);
+    prefillAppliedRef.current = false;
   }, [form]);
 
   useEffect(() => {
+    const defaults = buildDefaultValues();
     try {
       const saved = localStorage.getItem(draftStorageKey(formId));
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as PCRAssemblyFormValues;
-      form.reset({
-        ...buildDefaultValues(),
-        ...parsed,
-        processes: ASSEMBLY_PROCESSES.map((_, i) => ({
-          ...emptyProcess(),
-          ...parsed.processes?.[i],
-        })),
-        defectCategories: DEFECT_CATEGORIES.map((_, i) => ({
-          ...emptyDefectCategory(),
-          ...parsed.defectCategories?.[i],
-        })),
-        parts: Array.from({ length: PARTS_COUNT }, (_, i) => ({
-          ...emptyPart(),
-          ...parsed.parts?.[i],
-        })),
-        fourM: {
-          Man: { ...emptyFourMShifts(), ...parsed.fourM?.Man },
-          Machine: { ...emptyFourMShifts(), ...parsed.fourM?.Machine },
-          Method: { ...emptyFourMShifts(), ...parsed.fourM?.Method },
-          Material: { ...emptyFourMShifts(), ...parsed.fourM?.Material },
-        },
-      });
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<PCRAssemblyFormValues> & {
+          processes?: unknown;
+          defectCategories?: { shift1?: number | ""; shift2?: number | ""; shift3?: number | "" }[];
+          fourM?: Record<string, { shift1?: YesNoValue; shift2?: YesNoValue; shift3?: YesNoValue }>;
+        };
+
+        const migratedShifts =
+          parsed.productionShifts ??
+          (Array.isArray(parsed.processes)
+            ? (parsed.processes as ShiftProductionRowValues[]).slice(0, 2).map((row) => ({
+                ...emptyShiftProduction(),
+                ...row,
+                processQuantities:
+                  row?.processQuantities ??
+                  ASSEMBLY_PROCESSES.map(() => "" as const),
+              }))
+            : defaults.productionShifts);
+
+        form.reset({
+          ...defaults,
+          ...parsed,
+          productionShifts: [0, 1].map((i) => ({
+            ...emptyShiftProduction(),
+            ...migratedShifts[i],
+            processQuantities: ASSEMBLY_PROCESSES.map(
+              (_, j) => migratedShifts[i]?.processQuantities?.[j] ?? "",
+            ),
+          })),
+          daySummary: { ...defaults.daySummary, ...parsed.daySummary },
+          defectCategories: DEFECT_CATEGORIES.map((_, i) => ({
+            ...emptyDefectCategory(),
+            shift1: parsed.defectCategories?.[i]?.shift1 ?? "",
+            shift2: parsed.defectCategories?.[i]?.shift2 ?? "",
+          })),
+          parts: Array.from({ length: PARTS_COUNT }, (_, i) => ({
+            ...emptyPart(),
+            ...parsed.parts?.[i],
+          })),
+          fourM: {
+            Man: {
+              ...emptyFourMShifts(),
+              shift1: parsed.fourM?.Man?.shift1 ?? "",
+              shift2: parsed.fourM?.Man?.shift2 ?? "",
+            },
+            Machine: {
+              ...emptyFourMShifts(),
+              shift1: parsed.fourM?.Machine?.shift1 ?? "",
+              shift2: parsed.fourM?.Machine?.shift2 ?? "",
+            },
+            Method: {
+              ...emptyFourMShifts(),
+              shift1: parsed.fourM?.Method?.shift1 ?? "",
+              shift2: parsed.fourM?.Method?.shift2 ?? "",
+            },
+            Material: {
+              ...emptyFourMShifts(),
+              shift1: parsed.fourM?.Material?.shift1 ?? "",
+              shift2: parsed.fourM?.Material?.shift2 ?? "",
+            },
+          },
+          firstArticleContent:
+            typeof parsed.firstArticleContent === "string"
+              ? parsed.firstArticleContent
+              : parsed.firstArticleContent === "Yes" || parsed.firstArticleContent === "No"
+                ? parsed.firstArticleContent
+                : "",
+        });
+        return;
+      }
     } catch {
-      // ignore corrupt draft data
+      // ignore corrupt draft
     }
+
+    if (shiftPrefill && !prefillAppliedRef.current) {
+      form.reset(applyShiftPrefill(defaults, shiftPrefill));
+      prefillAppliedRef.current = true;
+    }
+  }, [form, formId, shiftPrefill]);
+
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const subscription = form.watch(() => {
+      if (timeout) clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        try {
+          localStorage.setItem(draftStorageKey(formId), JSON.stringify(form.getValues()));
+        } catch {
+          // ignore quota / private mode errors
+        }
+      }, 800);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      if (timeout) clearTimeout(timeout);
+    };
   }, [form, formId]);
 
   return {
     form,
-    processSummaries,
-    processGrandTotals,
+    dayTotals,
+    displayNumber,
     defectCategoryTotals,
     showConcessionDetails,
     isSubmitting,
