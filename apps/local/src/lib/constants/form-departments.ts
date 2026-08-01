@@ -29,3 +29,30 @@ export const FILL_FORMS_DEPARTMENT_ORDER: FormDepartment[] = [
   "Molding",
   "General",
 ];
+
+/** Preferred tab order within each department fill page. Unknown forms sort last (by name). */
+export const FILL_FORM_ORDER_BY_DEPARTMENT: Partial<
+  Record<FormDepartment, readonly string[]>
+> = {
+  Assembly: [
+    "Production Management Board",
+    "Production Daily Defect Loss Report",
+    "Production Control Record (Assembly)",
+  ],
+};
+
+export function sortFillFormsForDepartment<T extends { name: string }>(
+  forms: T[],
+  department: FormDepartment,
+): T[] {
+  const order = FILL_FORM_ORDER_BY_DEPARTMENT[department];
+  if (!order?.length) return forms;
+
+  const rank = new Map(order.map((name, index) => [name, index]));
+  return [...forms].sort((a, b) => {
+    const aRank = rank.get(a.name) ?? Number.MAX_SAFE_INTEGER;
+    const bRank = rank.get(b.name) ?? Number.MAX_SAFE_INTEGER;
+    if (aRank !== bRank) return aRank - bRank;
+    return a.name.localeCompare(b.name);
+  });
+}

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import {
   FILL_FORMS_DEPARTMENT_ORDER,
   normalizeFormDepartment,
+  sortFillFormsForDepartment,
   type FormDepartment,
 } from "@/lib/constants/form-departments";
 import {
@@ -137,7 +138,7 @@ export async function getPublishedFormsByDepartment(
     select: publishedFormFillSelect,
   });
 
-  return mapFormsToFillListItems(forms);
+  return sortFillFormsForDepartment(mapFormsToFillListItems(forms), department);
 }
 
 /** Departments that have at least one published form version (for sidebar sub-nav). */
