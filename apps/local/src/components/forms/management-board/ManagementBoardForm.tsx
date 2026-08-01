@@ -46,9 +46,10 @@ function ReadOnlyValue({
   value: number | "" | undefined;
   diff?: boolean;
 }) {
-  const display = value === "" || value === undefined ? "" : String(value);
+  const isEmpty = value === "" || value === undefined;
+  const display = isEmpty ? "—" : String(value);
   return (
-    <div className={cn(readOnlyClass, diff ? differenceClass(value) : undefined)}>
+    <div className={cn(readOnlyClass, diff && !isEmpty ? differenceClass(value) : undefined)}>
       {display}
     </div>
   );
@@ -272,7 +273,6 @@ export function ManagementBoardForm({
             "papyrus-paper",
           )}
         >
-          <SectionDivider title="Header" />
           <h2 className="mb-4 text-center text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
             Production Management Board
           </h2>
@@ -337,10 +337,6 @@ export function ManagementBoardForm({
                   <input className={cellInputClass} {...register("technician")} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Model (opt):</span>
-                  <input className={cellInputClass} {...register("model")} />
-                </td>
-                <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Target Defect (%):</span>
                   <input
                     type="number"
@@ -348,18 +344,12 @@ export function ManagementBoardForm({
                     {...register("targetDefect")}
                   />
                 </td>
-              </tr>
-              <tr>
-                <td className={cn("p-1 align-top", borderClass)} colSpan={2}>
-                  <span className="text-xs font-medium">Contract No. (opt):</span>
-                  <input className={cellInputClass} {...register("contractNo")} />
-                </td>
                 <td className={cn("p-1", borderClass)} />
               </tr>
             </tbody>
           </table>
 
-          <SectionDivider title="Shift 1" />
+          <SectionDivider title="Production Monitor" />
           <div className="overflow-x-auto">
             <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
               <ProductionMonitorTableHead />
@@ -371,15 +361,6 @@ export function ManagementBoardForm({
                   computed={computedShift1}
                   register={register}
                 />
-              </tbody>
-            </table>
-          </div>
-
-          <SectionDivider title="Shift 2" />
-          <div className="overflow-x-auto">
-            <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
-              <ProductionMonitorTableHead />
-              <tbody>
                 <ShiftSlotRows
                   shift="shift2Slots"
                   shiftLabel="2"
@@ -394,15 +375,21 @@ export function ManagementBoardForm({
                   <td className={cn("p-1", borderClass)}>
                     <ReadOnlyValue value={grandTotals.totalPlanQty} />
                   </td>
-                  <td className={cn("p-1", borderClass)} />
+                  <td className={cn("p-1", borderClass)}>
+                    <ReadOnlyValue value={grandTotals.totalPlanSum} />
+                  </td>
                   <td className={cn("p-1", borderClass)}>
                     <ReadOnlyValue value={grandTotals.totalActualQty} />
                   </td>
-                  <td className={cn("p-1", borderClass)} />
+                  <td className={cn("p-1", borderClass)}>
+                    <ReadOnlyValue value={grandTotals.totalActualSum} />
+                  </td>
                   <td className={cn("p-1", borderClass)}>
                     <ReadOnlyValue value={grandTotals.totalDifference} diff />
                   </td>
-                  <td className={cn("p-1", borderClass)} />
+                  <td className={cn("p-1", borderClass)}>
+                    <ReadOnlyValue value={grandTotals.totalDifferenceSum} diff />
+                  </td>
                   <td className={cn("p-1", borderClass)}>
                     <ReadOnlyValue value={grandTotals.totalDefectiveQty} />
                   </td>

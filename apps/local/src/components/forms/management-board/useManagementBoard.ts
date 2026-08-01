@@ -103,9 +103,17 @@ function emptySlotRow(): SlotRowValues {
   };
 }
 
+function getTodayDateString(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function buildDefaultValues(): ManagementBoardFormValues {
   return {
-    date: "",
+    date: getTodayDateString(),
     lineNo: "",
     cycleTime: "",
     process: "",
@@ -151,24 +159,25 @@ function calcShiftSlotsClean(rows: SlotRowValues[]): SlotRowValues[] {
     if (hasPlan) runningPlan += planQty;
     if (hasActual) runningActual += actualQty;
 
-    const anyPlanBeforeOrNow = runningPlan > 0 || hasPlan;
-    const anyActualBeforeOrNow = runningActual > 0 || hasActual;
+    const hasDiffInput = hasPlan || hasActual;
 
     return {
       ...row,
-      planSum: anyPlanBeforeOrNow ? runningPlan : "",
-      actualSum: anyActualBeforeOrNow ? runningActual : "",
-      difference: hasPlan || hasActual ? actualQty - planQty : "",
-      differenceSum:
-        anyPlanBeforeOrNow || anyActualBeforeOrNow ? runningActual - runningPlan : "",
+      planSum: hasPlan ? runningPlan : "",
+      actualSum: hasActual ? runningActual : "",
+      difference: hasDiffInput ? actualQty - planQty : "",
+      differenceSum: hasDiffInput ? runningActual - runningPlan : "",
     };
   });
 }
 
 export type GrandTotals = {
   totalPlanQty: number;
+  totalPlanSum: number;
   totalActualQty: number;
+  totalActualSum: number;
   totalDifference: number;
+  totalDifferenceSum: number;
   totalDefectiveQty: number;
 };
 
@@ -190,11 +199,15 @@ function sumGrandTotals(
   const totalPlanQty = all.reduce((sum, row) => sum + toNumber(row.planQty), 0);
   const totalActualQty = all.reduce((sum, row) => sum + toNumber(row.actualQty), 0);
   const totalDefectiveQty = all.reduce((sum, row) => sum + toNumber(row.defectiveQty), 0);
+  const totalDifference = totalActualQty - totalPlanQty;
 
   return {
     totalPlanQty,
+    totalPlanSum: totalPlanQty,
     totalActualQty,
-    totalDifference: totalActualQty - totalPlanQty,
+    totalActualSum: totalActualQty,
+    totalDifference,
+    totalDifferenceSum: totalDifference,
     totalDefectiveQty,
   };
 }
@@ -412,6 +425,7 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
       form.reset({
         ...defaults,
         ...parsed,
+        date: parsed.date || defaults.date,
         shift1Slots: Array.from({ length: SLOT_COUNT }, (_, i) => ({
           ...emptySlotRow(),
           ...parsed.shift1Slots?.[i],
@@ -424,6 +438,26 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     } catch {
       // ignore corrupt draft data
     }
+  }, [form, formId]);
+
+  // Auto-save draft so switching tabs/pages does not lose work.
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const subscription = form.watch(() => {
+      if (timeout) clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        try {
+          localStorage.setItem(draftStorageKey(formId), JSON.stringify(form.getValues()));
+        } catch {
+          // ignore quota / private mode errors
+        }
+      }, 800);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      if (timeout) clearTimeout(timeout);
+    };
   }, [form, formId]);
 
   return {
