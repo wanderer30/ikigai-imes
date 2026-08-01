@@ -19,7 +19,7 @@ type FieldDef = {
 };
 
 const HEADER_FIELDS: FieldDef[] = [
-  { label: HEADER_FIELD_LABELS.contractNo, fieldType: FieldType.TEXT, isRequired: false },
+  { label: HEADER_FIELD_LABELS.controlNo, fieldType: FieldType.TEXT, isRequired: false },
   { label: HEADER_FIELD_LABELS.datePrepared, fieldType: FieldType.DATE, isRequired: true },
   { label: HEADER_FIELD_LABELS.partName, fieldType: FieldType.TEXT, isRequired: true },
   { label: HEADER_FIELD_LABELS.model, fieldType: FieldType.TEXT, isRequired: false },

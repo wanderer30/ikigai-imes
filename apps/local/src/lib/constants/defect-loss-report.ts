@@ -31,7 +31,7 @@ export const SHIFT_OPTIONS = [
 ] as const;
 
 export const HEADER_FIELD_LABELS = {
-  contractNo: "Contract No.",
+  controlNo: "Control No.",
   datePrepared: "Date Prepared",
   partName: "Part Name",
   model: "Model",
@@ -83,5 +83,6 @@ export const MANAGEMENT_BOARD_PREFILL_MAP: Record<string, string> = {
   "Line No.": HEADER_FIELD_LABELS.lineNo,
   Date: HEADER_FIELD_LABELS.productionDate,
   Model: HEADER_FIELD_LABELS.model,
-  "Contract No.": HEADER_FIELD_LABELS.contractNo,
+  "Contract No.": HEADER_FIELD_LABELS.controlNo,
+  "Control No.": HEADER_FIELD_LABELS.controlNo,
 };

@@ -36,7 +36,7 @@ const defectRowSchema = z.object({
 });
 
 const defectLossReportSchema = z.object({
-  contractNo: z.string().optional(),
+  controlNo: z.string().optional(),
   datePrepared: z.string().min(1, "Date Prepared is required"),
   partName: z.string().min(1, "Part Name is required"),
   model: z.string().optional(),
@@ -81,15 +81,24 @@ function emptyDefectRow(): DefectRowValues {
   };
 }
 
+function getTodayDateString(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function buildDefaultValues(): DefectLossReportFormValues {
+  const today = getTodayDateString();
   return {
-    contractNo: "",
-    datePrepared: "",
+    controlNo: "",
+    datePrepared: today,
     partName: "",
     model: "",
     partNumber: "",
     lineNo: "",
-    productionDate: "",
+    productionDate: today,
     shift: "",
     fgRows: Array.from({ length: FG_ROWS }, () => emptyDefectRow()),
     ipRows: Array.from({ length: IP_ROWS }, () => emptyDefectRow()),
@@ -152,7 +161,8 @@ function applyPrefillToDefaults(
   prefill: Record<string, string>,
 ): DefectLossReportFormValues {
   const headerMap: Record<string, keyof DefectLossReportFormValues> = {
-    [HEADER_FIELD_LABELS.contractNo]: "contractNo",
+    [HEADER_FIELD_LABELS.controlNo]: "controlNo",
+    "Contract No.": "controlNo",
     [HEADER_FIELD_LABELS.datePrepared]: "datePrepared",
     [HEADER_FIELD_LABELS.partName]: "partName",
     [HEADER_FIELD_LABELS.model]: "model",
@@ -248,11 +258,16 @@ export function useDefectLossReport({
 
   const mapToSubmissionValues = useCallback(
     (values: DefectLossReportFormValues) => {
-      const getFieldId = (label: string) => {
-        const id = fieldIdByLabel.get(label);
-        if (!id) throw new Error(`Field not found: ${label}`);
-        return id;
+      const resolveFieldId = (label: string, fallbacks: string[] = []) => {
+        for (const candidate of [label, ...fallbacks]) {
+          const id = fieldIdByLabel.get(candidate);
+          if (id) return id;
+        }
+        throw new Error(`Field not found: ${label}`);
       };
+
+      const getFieldId = (label: string, fallbacks: string[] = []) =>
+        resolveFieldId(label, fallbacks);
 
       const serializeOptionalNumber = (value: number | "" | undefined) => {
         if (value === "" || value === undefined) return null;
@@ -266,8 +281,8 @@ export function useDefectLossReport({
 
       submissionValues.push(
         {
-          fieldId: getFieldId(HEADER_FIELD_LABELS.contractNo),
-          value: serializeOptionalString(values.contractNo),
+          fieldId: getFieldId(HEADER_FIELD_LABELS.controlNo, ["Contract No."]),
+          value: serializeOptionalString(values.controlNo),
         },
         { fieldId: getFieldId(HEADER_FIELD_LABELS.datePrepared), value: values.datePrepared },
         { fieldId: getFieldId(HEADER_FIELD_LABELS.partName), value: values.partName },
@@ -407,14 +422,20 @@ export function useDefectLossReport({
     if (prefillMounted.current) return;
     prefillMounted.current = true;
 
+    const defaults = buildDefaultValues();
+
     try {
       const saved = localStorage.getItem(draftStorageKey(formId));
       if (saved) {
-        const parsed = JSON.parse(saved) as Partial<DefectLossReportFormValues>;
-        const defaults = buildDefaultValues();
+        const parsed = JSON.parse(saved) as Partial<DefectLossReportFormValues> & {
+          contractNo?: string;
+        };
         form.reset({
           ...defaults,
           ...parsed,
+          controlNo: parsed.controlNo ?? parsed.contractNo ?? defaults.controlNo,
+          productionDate: parsed.productionDate || defaults.productionDate,
+          datePrepared: parsed.datePrepared || defaults.datePrepared,
           fgRows: Array.from({ length: FG_ROWS }, (_, i) => ({
             ...emptyDefectRow(),
             ...parsed.fgRows?.[i],
@@ -431,10 +452,69 @@ export function useDefectLossReport({
     }
 
     if (prefillValues && Object.keys(prefillValues).length > 0) {
-      form.reset(applyPrefillToDefaults(buildDefaultValues(), prefillValues));
+      form.reset(applyPrefillToDefaults(defaults, prefillValues));
       setPrefillApplied(true);
     }
   }, [form, formId, prefillValues]);
+
+  // Auto-save draft so switching tabs/pages does not lose work.
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const subscription = form.watch(() => {
+      if (timeout) clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        try {
+          localStorage.setItem(draftStorageKey(formId), JSON.stringify(form.getValues()));
+        } catch {
+          // ignore quota / private mode errors
+        }
+      }, 800);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [form, formId]);
+
+  const handlePasteIpRowsFromClipboard = useCallback(async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+      if (lines.length === 0) {
+        toast.error("Clipboard is empty");
+        return;
+      }
+
+      lines.slice(0, IP_ROWS).forEach((line, index) => {
+        const cols = line.split("\t").map((c) => c.trim());
+        const [defectCodeName, processName, operatorInspector, defectQty] = cols;
+        if (defectCodeName) {
+          form.setValue(`ipRows.${index}.defectCodeName`, defectCodeName, {
+            shouldDirty: true,
+          });
+        }
+        if (processName) {
+          form.setValue(`ipRows.${index}.processName`, processName, { shouldDirty: true });
+        }
+        if (operatorInspector) {
+          form.setValue(`ipRows.${index}.operatorInspector`, operatorInspector, {
+            shouldDirty: true,
+          });
+        }
+        if (defectQty) {
+          const qty = Number(defectQty);
+          if (!Number.isNaN(qty)) {
+            form.setValue(`ipRows.${index}.defectQty`, qty, { shouldDirty: true });
+          }
+        }
+      });
+
+      toast.success(`Pasted ${Math.min(lines.length, IP_ROWS)} row(s) into In-Process Parts`);
+    } catch {
+      toast.error("Could not paste from clipboard");
+    }
+  }, [form]);
 
   return {
     form,
@@ -449,5 +529,6 @@ export function useDefectLossReport({
     handleSaveDraft,
     resetForAnother,
     shiftOptions: SHIFT_OPTIONS,
+    handlePasteIpRowsFromClipboard,
   };
 }

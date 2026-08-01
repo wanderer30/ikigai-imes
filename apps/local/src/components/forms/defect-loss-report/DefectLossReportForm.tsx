@@ -1,10 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { DEFECT_CODES, FG_ROWS, IP_ROWS } from "@/lib/constants/defect-loss-report";
 import { cn } from "@/lib/utils";
 import {
   defectRowFieldPath,
   useDefectLossReport,
+  type DefectRowValues,
   type FormFieldRef,
 } from "@/components/forms/defect-loss-report/useDefectLossReport";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
@@ -31,24 +33,37 @@ function FieldError({ message }: { message?: string }) {
   return <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{message}</p>;
 }
 
+function ReadOnlyTotal({ value }: { value: number | "" | undefined }) {
+  const isEmpty = value === "" || value === undefined;
+  const display = isEmpty ? "—" : String(value);
+  return <div className={readOnlyClass}>{display}</div>;
+}
+
 function DefectTableSection({
   title,
   sectionKey,
   rowCount,
   overallTotal,
+  computedRows,
   register,
+  headerAction,
 }: {
   title: string;
   sectionKey: "fgRows" | "ipRows";
   rowCount: number;
   overallTotal: number;
+  computedRows: DefectRowValues[];
   register: ReturnType<typeof useDefectLossReport>["form"]["register"];
+  headerAction?: ReactNode;
 }) {
   return (
     <div className="mb-6">
-      <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
-        {title}
-      </h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
+          {title}
+        </h3>
+        {headerAction}
+      </div>
       <div className="overflow-x-auto">
         <table className={cn("w-full min-w-[800px] border-collapse text-sm", borderClass)}>
           <thead>
@@ -66,7 +81,9 @@ function DefectTableSection({
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: rowCount }, (_, index) => (
+            {Array.from({ length: rowCount }, (_, index) => {
+              const row = computedRows[index];
+              return (
               <tr key={`${sectionKey}-${index}`}>
                 <td className={cn("p-1 text-center text-xs", borderClass)}>{index + 1}</td>
                 <td className={cn("p-1", borderClass)}>
@@ -97,21 +114,23 @@ function DefectTableSection({
                   />
                 </td>
                 <td className={cn("p-1", borderClass)}>
-                  <input
-                    type="number"
-                    min={0}
-                    className={cellInputClass}
-                    {...register(defectRowFieldPath(sectionKey, index, "total"))}
+                  <ReadOnlyTotal
+                    value={
+                      row?.defectQty !== "" && row?.defectQty !== undefined
+                        ? row.total
+                        : ""
+                    }
                   />
                 </td>
               </tr>
-            ))}
+            );
+            })}
             <tr className="bg-gray-100 font-semibold dark:bg-gray-800">
               <td className={cn("p-1 text-right text-xs", borderClass)} colSpan={5}>
                 Overall Total:
               </td>
               <td className={cn("p-1", borderClass)}>
-                <div className={readOnlyClass}>{overallTotal || ""}</div>
+                <ReadOnlyTotal value={overallTotal > 0 ? overallTotal : ""} />
               </td>
             </tr>
           </tbody>
@@ -129,6 +148,8 @@ export function DefectLossReportForm({
 }: DefectLossReportFormProps) {
   const {
     form,
+    computedFgRows,
+    computedIpRows,
     fgOverallTotal,
     ipOverallTotal,
     isSubmitting,
@@ -138,6 +159,7 @@ export function DefectLossReportForm({
     handleSaveDraft,
     resetForAnother,
     shiftOptions,
+    handlePasteIpRowsFromClipboard,
   } = useDefectLossReport({ formId, formVersionId, fields, prefillValues });
 
   const {
@@ -211,7 +233,6 @@ export function DefectLossReportForm({
             ))}
           </datalist>
 
-          <SectionDivider title="Header" />
           {/* Header */}
           <table className={cn("mb-4 w-full border-collapse text-sm", borderClass)}>
             <tbody>
@@ -230,8 +251,8 @@ export function DefectLossReportForm({
                   Production Daily Defect Loss Report
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Contract No.:</span>
-                  <input className={cellInputClass} {...register("contractNo")} />
+                  <span className="text-xs font-medium">Control No.:</span>
+                  <input className={cellInputClass} {...register("controlNo")} />
                 </td>
               </tr>
               <tr>
@@ -242,7 +263,7 @@ export function DefectLossReportForm({
                 </td>
               </tr>
               <tr>
-                <td className={cn("p-1 align-top", borderClass)} colSpan={2}>
+                <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Part Name:</span>
                   <input className={cellInputClass} {...register("partName")} />
                   <FieldError message={errors.partName?.message} />
@@ -250,6 +271,11 @@ export function DefectLossReportForm({
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Model:</span>
                   <input className={cellInputClass} {...register("model")} />
+                </td>
+                <td className={cn("p-1 align-top", borderClass)}>
+                  <span className="text-xs font-medium">Production Date:</span>
+                  <input type="date" className={cellInputClass} {...register("productionDate")} />
+                  <FieldError message={errors.productionDate?.message} />
                 </td>
               </tr>
               <tr>
@@ -264,15 +290,8 @@ export function DefectLossReportForm({
                   <FieldError message={errors.lineNo?.message} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Production Date:</span>
-                  <input type="date" className={cellInputClass} {...register("productionDate")} />
-                  <FieldError message={errors.productionDate?.message} />
-                </td>
-              </tr>
-              <tr>
-                <td className={cn("p-2", borderClass)} colSpan={3}>
                   <span className="text-xs font-medium">Shift:</span>
-                  <div className="mt-1 flex flex-wrap gap-4">
+                  <div className="mt-1 flex flex-wrap gap-3">
                     {shiftOptions.map((opt) => (
                       <label
                         key={opt.value}
@@ -314,6 +333,7 @@ export function DefectLossReportForm({
             sectionKey="fgRows"
             rowCount={FG_ROWS}
             overallTotal={fgOverallTotal}
+            computedRows={computedFgRows}
             register={register}
           />
 
@@ -323,7 +343,19 @@ export function DefectLossReportForm({
             sectionKey="ipRows"
             rowCount={IP_ROWS}
             overallTotal={ipOverallTotal}
+            computedRows={computedIpRows}
             register={register}
+            headerAction={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="no-print"
+                onClick={handlePasteIpRowsFromClipboard}
+              >
+                Paste from Excel
+              </Button>
+            }
           />
 
           <SectionDivider title="Sign-off" />
