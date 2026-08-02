@@ -175,9 +175,10 @@ function draftStorageKey(formId: string) {
   return `pmcr-draft-${formId}`;
 }
 
-function toNumber(value: number | "" | undefined): number {
+function toNumber(value: number | string | "" | undefined): number {
   if (value === "" || value === undefined) return 0;
-  return value;
+  const num = Number(value);
+  return Number.isNaN(num) ? 0 : num;
 }
 
 export function usePMCR({ formId, formVersionId, fields }: UsePMCRProps) {

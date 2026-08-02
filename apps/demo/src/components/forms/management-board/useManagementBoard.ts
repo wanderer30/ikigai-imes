@@ -149,9 +149,10 @@ function draftStorageKey(formId: string) {
   return `mgmt-board-draft-${formId}`;
 }
 
-function toNumber(value: number | "" | undefined): number {
+function toNumber(value: number | string | "" | undefined): number {
   if (value === "" || value === undefined) return 0;
-  return value;
+  const num = Number(value);
+  return Number.isNaN(num) ? 0 : num;
 }
 
 function calcSlotRow(row: SlotRowValues): SlotRowValues {
