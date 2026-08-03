@@ -1,4 +1,8 @@
-import { FormStatus, SubmissionStatus } from "@prisma/client";
+import { FormStatus } from "@prisma/client";
+import {
+  getProductionDayKey,
+  isSubmissionForProductionDay,
+} from "@mes/shared";
 import { db } from "@/lib/db";
 import {
   SHIFT_1_SLOTS,
@@ -46,7 +50,7 @@ export type PCRAssemblyShiftPrefill = {
   shift2Defect: number;
 };
 
-/** Pull shift totals from the latest DONE Management Board submission. */
+/** Pull shift totals from today's Management Board submission (6 AM production day). */
 export async function getPCRAssemblyPrefillFromManagementBoard(
   userId: string,
 ): Promise<PCRAssemblyShiftPrefill | null> {
@@ -57,14 +61,17 @@ export async function getPCRAssemblyPrefillFromManagementBoard(
 
   if (!mgmtForm) return null;
 
-  const submission = await db.formSubmission.findFirst({
+  const productionDayKey = getProductionDayKey();
+
+  const submissions = await db.formSubmission.findMany({
     where: {
       createdBy: userId,
-      status: SubmissionStatus.DONE,
       formVersion: { formId: mgmtForm.id },
     },
     orderBy: { createdAt: "desc" },
+    take: 20,
     select: {
+      createdAt: true,
       values: {
         select: {
           value: true,
@@ -73,6 +80,10 @@ export async function getPCRAssemblyPrefillFromManagementBoard(
       },
     },
   });
+
+  const submission = submissions.find((entry) =>
+    isSubmissionForProductionDay(entry.values, entry.createdAt, productionDayKey),
+  );
 
   if (!submission) return null;
 

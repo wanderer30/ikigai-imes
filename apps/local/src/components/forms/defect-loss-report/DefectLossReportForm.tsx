@@ -12,13 +12,16 @@ import {
 } from "@/components/forms/defect-loss-report/useDefectLossReport";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { Button } from "@/components/ui/button";
+import { NameSelect } from "@/components/forms/NameSelect";
 import { CheckCircle2, Info, Printer } from "lucide-react";
+import { Controller } from "react-hook-form";
 
 type DefectLossReportFormProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
   prefillValues?: Record<string, string>;
+  nurseNames?: string[];
 };
 
 const cellInputClass =
@@ -146,6 +149,7 @@ export function DefectLossReportForm({
   formVersionId,
   fields,
   prefillValues,
+  nurseNames = [],
 }: DefectLossReportFormProps) {
   const {
     form,
@@ -165,6 +169,7 @@ export function DefectLossReportForm({
 
   const {
     register,
+    control,
     formState: { errors },
   } = form;
 
@@ -358,9 +363,17 @@ export function DefectLossReportForm({
               <tr>
                 <td className={cn("w-1/3 p-2 align-top", borderClass)}>
                   <span className="text-xs font-medium">Prepared by:</span>
-                  <input
-                    className={cn(cellInputClass, "mt-1 block w-full border-b border-gray-300 dark:border-gray-600")}
-                    {...register("preparedBy")}
+                  <Controller
+                    control={control}
+                    name="preparedBy"
+                    render={({ field }) => (
+                      <NameSelect
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        options={nurseNames}
+                        className="mt-1 block w-full border-b border-gray-300 dark:border-gray-600"
+                      />
+                    )}
                   />
                   <span className="mt-2 block text-xs font-medium">Date:</span>
                   <input
@@ -371,9 +384,17 @@ export function DefectLossReportForm({
                 </td>
                 <td className={cn("w-1/3 p-2 align-top", borderClass)}>
                   <span className="text-xs font-medium">Checked by:</span>
-                  <input
-                    className={cn(cellInputClass, "mt-1 block w-full border-b border-gray-300 dark:border-gray-600")}
-                    {...register("checkedBy")}
+                  <Controller
+                    control={control}
+                    name="checkedBy"
+                    render={({ field }) => (
+                      <NameSelect
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        options={nurseNames}
+                        className="mt-1 block w-full border-b border-gray-300 dark:border-gray-600"
+                      />
+                    )}
                   />
                   <span className="mt-2 block text-xs font-medium">Date:</span>
                   <input

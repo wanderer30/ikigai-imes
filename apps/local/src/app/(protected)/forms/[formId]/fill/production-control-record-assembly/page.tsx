@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { getPublishedFormFieldsForFill } from "@/lib/services/form.service";
 import { getPCRAssemblyPrefillFromManagementBoard } from "@/lib/services/pcr-assembly-prefill.service";
 import { PCR_ASSEMBLY_FORM_NAME } from "@/lib/constants/production-control-record-assembly";
+import { listActiveWorkerNames } from "@/lib/services/user.service";
+import { DEFAULT_NURSE_NAMES } from "@/lib/constants/nurses";
 import { requireAuth } from "@/lib/session";
 import { PCRAssemblyForm } from "@/components/forms/production-control-record-assembly/PCRAssemblyForm";
 
@@ -19,7 +21,11 @@ export default async function PCRAssemblyFillPage({ params }: PageProps) {
     redirect(`/forms/${formId}/fill`);
   }
 
-  const shiftPrefill = await getPCRAssemblyPrefillFromManagementBoard(session.user.id);
+  const [shiftPrefill, workerNames] = await Promise.all([
+    getPCRAssemblyPrefillFromManagementBoard(session.user.id),
+    listActiveWorkerNames(),
+  ]);
+  const nurseNames = [...new Set([...DEFAULT_NURSE_NAMES, ...workerNames])];
 
   return (
     <PCRAssemblyForm
@@ -27,6 +33,8 @@ export default async function PCRAssemblyFillPage({ params }: PageProps) {
       formVersionId={result.formVersionId}
       fields={result.fields}
       shiftPrefill={shiftPrefill}
+      workerNames={workerNames}
+      nurseNames={nurseNames}
     />
   );
 }

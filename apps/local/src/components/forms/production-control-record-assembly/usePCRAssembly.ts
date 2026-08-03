@@ -46,8 +46,7 @@ const shiftProductionSchema = z.object({
   defectQuantity: optionalNumber,
   startTime: z.string().optional(),
   endTime: z.string().optional(),
-  numberOfWorkers: optionalNumber,
-  processQuantities: z.array(optionalNumber).length(ASSEMBLY_PROCESSES.length),
+  processWorkers: z.array(z.string()).length(ASSEMBLY_PROCESSES.length),
   productionInspector: z.string().optional(),
   lineNurse: z.string().optional(),
   breakTimeMinutes: optionalNumber,
@@ -91,6 +90,7 @@ const pcrAssemblySchema = z.object({
   productionShifts: z.array(shiftProductionSchema).length(2),
   daySummary: daySummarySchema,
   defectCategories: z.array(defectCategorySchema).length(DEFECT_CATEGORIES.length),
+  defectCategoryLabels: z.array(z.string()).length(DEFECT_CATEGORIES.length),
   parts: z.array(partFieldSchema).length(PARTS_COUNT),
   fourM: z.object({
     Man: fourMShiftSchema,
@@ -149,8 +149,7 @@ function emptyShiftProduction(): ShiftProductionRowValues {
     defectQuantity: "",
     startTime: "",
     endTime: "",
-    numberOfWorkers: "",
-    processQuantities: ASSEMBLY_PROCESSES.map(() => "" as const),
+    processWorkers: ASSEMBLY_PROCESSES.map(() => ""),
     productionInspector: "",
     lineNurse: "",
     breakTimeMinutes: "",
@@ -191,7 +190,7 @@ function buildDefaultValues(productionDate?: string): PCRAssemblyFormValues {
 
   return {
     moNo: "",
-    creationDate: "",
+    creationDate: date,
     productionDate: date,
     productionInstruction: "",
     productionPlanQuantity: "",
@@ -203,6 +202,7 @@ function buildDefaultValues(productionDate?: string): PCRAssemblyFormValues {
       endTimeDay: toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.day.end, 1),
     },
     defectCategories: DEFECT_CATEGORIES.map(() => emptyDefectCategory()),
+    defectCategoryLabels: DEFECT_CATEGORIES.map(() => ""),
     parts: Array.from({ length: PARTS_COUNT }, () => emptyPart()),
     fourM: {
       Man: emptyFourMShifts(),
@@ -358,7 +358,6 @@ export function usePCRAssembly({
       values.productionShifts.forEach((shiftRow, shiftIndex) => {
         const process = ASSEMBLY_PROCESSES[shiftIndex]!;
         const processRow = {
-          numberOfWorkers: shiftRow.numberOfWorkers,
           startTime: shiftRow.startTime,
           endTime: shiftRow.endTime,
           breakTimeMinutes: shiftRow.breakTimeMinutes,
@@ -372,7 +371,8 @@ export function usePCRAssembly({
         };
 
         for (const key of PROCESS_FIELD_KEYS) {
-          const val = processRow[key as ProcessFieldKey];
+          if (key === "numberOfWorkers") continue;
+          const val = processRow[key as Exclude<ProcessFieldKey, "numberOfWorkers">];
           const label = getProcessFieldLabel(process, key as ProcessFieldKey);
           submissionValues.push({
             fieldId: resolveFieldId(label),
@@ -386,18 +386,16 @@ export function usePCRAssembly({
         }
       });
 
-      // Process column quantities: shift 1 → completed qty, shift 2 → defect qty per process.
+      // Process column worker names per shift.
       values.productionShifts.forEach((shiftRow, shiftIndex) => {
-        shiftRow.processQuantities.forEach((qty, processIndex) => {
-          if (processIndex === shiftIndex) return;
+        shiftRow.processWorkers.forEach((worker, processIndex) => {
+          if (!worker?.trim()) return;
           const process = ASSEMBLY_PROCESSES[processIndex]!;
-          const key: ProcessFieldKey =
-            shiftIndex === 0 ? "completedQuantity" : "defectQuantity";
-          const label = getProcessFieldLabel(process, key);
-          const serialized = serializeOptionalNumber(qty);
-          if (serialized !== null) {
-            pushOptional(submissionValues, label, serialized);
-          }
+          pushOptional(
+            submissionValues,
+            `${process} — Shift ${shiftIndex + 1} Worker`,
+            worker.trim(),
+          );
         });
       });
 
@@ -428,10 +426,7 @@ export function usePCRAssembly({
           const shiftKey = shiftIndex === 1 ? "shift1" : "shift2";
           const val = row[shiftKey];
           const label = getDefectCategoryFieldLabel(category, shiftIndex);
-          submissionValues.push({
-            fieldId: resolveFieldId(label),
-            value: serializeOptionalNumber(val),
-          });
+          pushOptional(submissionValues, label, serializeOptionalNumber(val));
         }
       });
 
@@ -565,9 +560,14 @@ export function usePCRAssembly({
             ? (parsed.processes as ShiftProductionRowValues[]).slice(0, 2).map((row) => ({
                 ...emptyShiftProduction(),
                 ...row,
-                processQuantities:
-                  row?.processQuantities ??
-                  ASSEMBLY_PROCESSES.map(() => "" as const),
+                processWorkers:
+                  row?.processWorkers ??
+                  ASSEMBLY_PROCESSES.map((_, j) => {
+                    const legacy = (
+                      row as { processQuantities?: (number | string | "")[] }
+                    )?.processQuantities?.[j];
+                    return legacy !== undefined && legacy !== "" ? String(legacy) : "";
+                  }),
               }))
             : defaults.productionShifts);
 
@@ -577,8 +577,8 @@ export function usePCRAssembly({
           productionShifts: [0, 1].map((i) => ({
             ...emptyShiftProduction(),
             ...migratedShifts[i],
-            processQuantities: ASSEMBLY_PROCESSES.map(
-              (_, j) => migratedShifts[i]?.processQuantities?.[j] ?? "",
+            processWorkers: ASSEMBLY_PROCESSES.map(
+              (_, j) => migratedShifts[i]?.processWorkers?.[j] ?? "",
             ),
           })),
           daySummary: { ...defaults.daySummary, ...parsed.daySummary },
@@ -587,6 +587,9 @@ export function usePCRAssembly({
             shift1: parsed.defectCategories?.[i]?.shift1 ?? "",
             shift2: parsed.defectCategories?.[i]?.shift2 ?? "",
           })),
+          defectCategoryLabels: DEFECT_CATEGORIES.map(
+            (_, i) => parsed.defectCategoryLabels?.[i] ?? "",
+          ),
           parts: Array.from({ length: PARTS_COUNT }, (_, i) => ({
             ...emptyPart(),
             ...parsed.parts?.[i],
@@ -657,6 +660,7 @@ export function usePCRAssembly({
     displayNumber,
     defectCategoryTotals,
     showConcessionDetails,
+    hasShiftPrefill: Boolean(shiftPrefill),
     isSubmitting,
     isSuccess,
     handleSubmit,

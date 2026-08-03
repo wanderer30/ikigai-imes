@@ -2,7 +2,9 @@ import { FileText } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { getPublishedFormsByDepartment } from "@/lib/services/form.service";
 import { getDefectLossReportPrefillValues } from "@/lib/services/defect-loss-report.service";
+import { getPCRAssemblyPrefillFromManagementBoard } from "@/lib/services/pcr-assembly-prefill.service";
 import { listActiveWorkerNames } from "@/lib/services/user.service";
+import { DEFAULT_NURSE_NAMES } from "@/lib/constants/nurses";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { DepartmentGroupPanel } from "@/components/forms/DepartmentGroupPanel";
 import { surfaces } from "@/lib/ui/theme";
@@ -10,11 +12,13 @@ import { cn } from "@/lib/utils";
 
 export default async function AssemblyFormsPage() {
   const session = await requireAuth();
-  const [forms, defectLossPrefillValues, workerNames] = await Promise.all([
+  const [forms, defectLossPrefillValues, workerNames, pcrShiftPrefill] = await Promise.all([
     getPublishedFormsByDepartment("Assembly"),
     getDefectLossReportPrefillValues(session.user.id),
     listActiveWorkerNames(),
+    getPCRAssemblyPrefillFromManagementBoard(session.user.id),
   ]);
+  const nurseNames = [...new Set([...DEFAULT_NURSE_NAMES, ...workerNames])];
 
   return (
     <PageContent>
@@ -44,6 +48,8 @@ export default async function AssemblyFormsPage() {
           showHeader={false}
           defectLossPrefillValues={defectLossPrefillValues}
           workerNames={workerNames}
+          nurseNames={nurseNames}
+          pcrShiftPrefill={pcrShiftPrefill}
         />
       )}
     </PageContent>

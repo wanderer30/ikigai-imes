@@ -12,6 +12,7 @@ import {
   hasFormDraft,
   hasFormSubmittedInSession,
 } from "@/lib/utils/form-draft-keys";
+import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 import { cn } from "@/lib/utils";
 
 export type DepartmentPanelForm = {
@@ -31,6 +32,8 @@ interface DepartmentGroupPanelProps {
   showHeader?: boolean;
   defectLossPrefillValues?: Record<string, string>;
   workerNames?: string[];
+  nurseNames?: string[];
+  pcrShiftPrefill?: PCRAssemblyShiftPrefill | null;
 }
 
 function TabStatusDot({ submitted, hasDraft }: { submitted: boolean; hasDraft: boolean }) {
@@ -61,6 +64,8 @@ export function DepartmentGroupPanel({
   showHeader = true,
   defectLossPrefillValues,
   workerNames = [],
+  nurseNames = [],
+  pcrShiftPrefill = null,
 }: DepartmentGroupPanelProps) {
   const [activeFormId, setActiveFormId] = useState(forms[0]?.id ?? "");
   const [statusTick, setStatusTick] = useState(0);
@@ -177,6 +182,8 @@ export function DepartmentGroupPanel({
                 fields={form.fields}
                 prefillValues={defectLossPrefillValues}
                 workerNames={workerNames}
+                nurseNames={nurseNames}
+                pcrShiftPrefill={pcrShiftPrefill}
               />
             </div>
           ))}

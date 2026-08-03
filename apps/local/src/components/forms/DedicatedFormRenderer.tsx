@@ -12,6 +12,8 @@ import { DefectLossReportForm } from "@/components/forms/defect-loss-report/Defe
 import { PCRAssemblyForm } from "@/components/forms/production-control-record-assembly/PCRAssemblyForm";
 import { ButtonLink } from "@/components/ui/button-link";
 
+import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
+
 export type FormFieldRef = {
   id: string;
   label: string;
@@ -24,6 +26,8 @@ interface DedicatedFormRendererProps {
   fields: FormFieldRef[];
   prefillValues?: Record<string, string>;
   workerNames?: string[];
+  nurseNames?: string[];
+  pcrShiftPrefill?: PCRAssemblyShiftPrefill | null;
 }
 
 export function DedicatedFormRenderer({
@@ -33,6 +37,8 @@ export function DedicatedFormRenderer({
   fields,
   prefillValues,
   workerNames = [],
+  nurseNames = [],
+  pcrShiftPrefill = null,
 }: DedicatedFormRendererProps) {
   switch (formName) {
     case MOLDING_TALLY_SHEET_NAME:
@@ -61,11 +67,19 @@ export function DedicatedFormRenderer({
           formVersionId={formVersionId}
           fields={fields}
           prefillValues={prefillValues}
+          nurseNames={nurseNames}
         />
       );
     case PCR_ASSEMBLY_FORM_NAME:
       return (
-        <PCRAssemblyForm formId={formId} formVersionId={formVersionId} fields={fields} />
+        <PCRAssemblyForm
+          formId={formId}
+          formVersionId={formVersionId}
+          fields={fields}
+          shiftPrefill={pcrShiftPrefill}
+          workerNames={workerNames}
+          nurseNames={nurseNames}
+        />
       );
     default:
       return (

@@ -105,9 +105,9 @@ function buildDefaultValues(): DefectLossReportFormValues {
     fgOverallTotal: "",
     ipOverallTotal: "",
     preparedBy: "",
-    preparedByDate: "",
+    preparedByDate: today,
     checkedBy: "",
-    checkedByDate: "",
+    checkedByDate: today,
     reportReceivedBy: "",
     reportReceivedByDate: "",
   };
