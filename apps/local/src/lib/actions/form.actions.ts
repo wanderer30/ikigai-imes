@@ -19,7 +19,7 @@ import {
   createFormFromSimpleWizard,
   type CreateSimpleWizardInput,
 } from "@/lib/services/simple-wizard.service";
-import { requireAdmin, requireAuth } from "@/lib/session";
+import { requireDeveloper, requireAuth } from "@/lib/session";
 import type { CreateFormInput, UpdateFormInput } from "@/lib/validation/form.schema";
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -30,7 +30,7 @@ function toErrorMessage(error: unknown, fallback: string): string {
 }
 
 export async function createFormAction(input: CreateFormInput) {
-  const session = await requireAdmin();
+  const session = await requireDeveloper();
   try {
     const form = await createForm(input, session.user.id);
     const actor = getActorFromSession(session);
@@ -52,7 +52,7 @@ export async function createFormAction(input: CreateFormInput) {
 }
 
 export async function saveFormDraftAction(formId: string, input: UpdateFormInput) {
-  const session = await requireAdmin();
+  const session = await requireDeveloper();
   try {
     const form = await saveFormDraft(formId, input);
     const actor = getActorFromSession(session);
@@ -75,7 +75,7 @@ export async function saveFormDraftAction(formId: string, input: UpdateFormInput
 }
 
 export async function publishFormAction(formId: string) {
-  const session = await requireAdmin();
+  const session = await requireDeveloper();
   try {
     const before = await db.formVersion.findFirst({
       where: { formId, publishedAt: null },
@@ -107,7 +107,7 @@ export async function publishFormAction(formId: string) {
 }
 
 export async function deleteFormAction(formId: string) {
-  const session = await requireAdmin();
+  const session = await requireDeveloper();
   try {
     const existing = await db.form.findUnique({
       where: { id: formId },
@@ -133,7 +133,7 @@ export async function deleteFormAction(formId: string) {
 }
 
 export async function createFormFromSimpleWizardAction(data: CreateSimpleWizardInput) {
-  const session = await requireAdmin();
+  const session = await requireDeveloper();
   try {
     const result = await createFormFromSimpleWizard(session.user.id, data);
     const actor = getActorFromSession(session);
@@ -161,7 +161,7 @@ export async function createFormFromTemplateAction(
   sourceFormId?: string,
   formName?: string,
 ) {
-  const session = await requireAdmin();
+  const session = await requireDeveloper();
   try {
     const result = await createFormFromTemplate(session.user.id, {
       templateId,

@@ -12,6 +12,7 @@ import {
   LogOut,
   ScrollText,
   Settings2,
+  UserCog,
   Users,
   Wrench,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   DEPARTMENT_ROUTE_SLUGS,
   type FormDepartment,
 } from "@/lib/constants/form-departments";
+import { REPORTS_ENABLED } from "@/lib/constants/feature-flags";
 import { CollapsibleNavItem } from "@/components/layout/CollapsibleNavItem";
 import { useIsClient } from "@/hooks/use-is-client";
 import { cn } from "@/lib/utils";
@@ -122,6 +124,7 @@ const fillFormsParentActivePatterns = [
 type SidebarNavProps = {
   userRole: UserRole;
   userName: string;
+  isDeveloper?: boolean;
   availableDepartments?: FormDepartment[];
   collapsed?: boolean;
   onNavigate?: () => void;
@@ -144,7 +147,8 @@ function isNavItemActive(pathname: string, item: NavItemConfig) {
 export function SidebarNav({
   userRole,
   userName,
-  availableDepartments = ["Assembly", "Molding"],
+  isDeveloper = false,
+  availableDepartments = ["Assembly"],
   collapsed = false,
   onNavigate,
   className,
@@ -160,7 +164,22 @@ export function SidebarNav({
   });
 
   const primaryItems = primaryNavItems.filter((item) => item.roles.includes(userRole));
-  const adminItems = adminNavItems.filter((item) => item.roles.includes(userRole));
+  const adminItems = adminNavItems
+    .filter((item) => item.roles.includes(userRole))
+    .filter((item) => item.label !== "Manage Forms" || isDeveloper)
+    .filter((item) => item.label !== "Reports" || REPORTS_ENABLED);
+  const configureItems: NavItemConfig[] =
+    userRole === UserRole.ADMIN
+      ? [
+          {
+            label: "Configure Names",
+            href: "/configure/personnel",
+            icon: UserCog,
+            roles: [UserRole.ADMIN],
+            activePatterns: [/^\/configure\/personnel/],
+          },
+        ]
+      : [];
   const showFillForms = [UserRole.ADMIN, UserRole.STANDARD_USER].includes(userRole);
   const dashboardItem = primaryItems.find((item) => item.label === "Dashboard");
   const recordsItem = primaryItems.find((item) => item.label === "Records");
@@ -220,6 +239,16 @@ export function SidebarNav({
           ) : null}
 
           {adminItems.map((item) => (
+            <NavLinkItem
+              key={item.label}
+              item={item}
+              pathname={pathname}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          ))}
+
+          {configureItems.map((item) => (
             <NavLinkItem
               key={item.label}
               item={item}
@@ -336,7 +365,7 @@ export function getPageTitle(pathname: string): string {
   if (pathname === "/users") return "Users";
   if (pathname === "/audit-log") return "Audit Log";
   if (pathname === "/reports") return "Reports";
-  if (pathname === "/settings") return "Settings";
+  if (pathname === "/configure/personnel") return "Configure Names";
   if (pathname.match(/^\/forms\/[^/]+\/records/)) return "Records";
   if (pathname.match(/^\/forms\/[^/]+\/fill/)) return "Fill Form";
   if (pathname.match(/^\/forms\/(?!manage)[^/]+$/)) return "Form Builder";

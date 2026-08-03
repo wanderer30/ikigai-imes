@@ -22,6 +22,7 @@ type AppShellProps = {
   children: React.ReactNode;
   userRole: UserRole;
   userName: string;
+  isDeveloper?: boolean;
   availableDepartments?: FormDepartment[];
 };
 
@@ -38,6 +39,7 @@ export function AppShell({
   children,
   userRole,
   userName,
+  isDeveloper = false,
   availableDepartments,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -86,6 +88,7 @@ export function AppShell({
         <SidebarNav
           userRole={userRole}
           userName={userName}
+          isDeveloper={isDeveloper}
           availableDepartments={availableDepartments}
           collapsed={desktopCollapsed}
           className="flex h-full w-full flex-col"
@@ -117,6 +120,7 @@ export function AppShell({
           <SidebarNav
             userRole={userRole}
             userName={userName}
+            isDeveloper={isDeveloper}
             availableDepartments={availableDepartments}
             onNavigate={() => setMobileOpen(false)}
             className="h-full w-full"

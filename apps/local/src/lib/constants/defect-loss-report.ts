@@ -25,6 +25,33 @@ export const DEFECT_CODES = [
   "OTH - Other",
 ] as const;
 
+/** Default defect code/name values for In-Process Parts rows (Defect Loss Report). */
+export const IP_PARTS_DEFECT_CODES = [
+  "AN-BSH/M5 / 041/7673847500",
+  "W8521L/INR LNS2 / 0680640600",
+  "W8521M/HSG / 1828245300",
+  "CAP-BRTH/034 / 8755920300",
+  "W2109M/PLT / 9151781700",
+  "O-RING/10.8-4.8/065 / 9853111400",
+  "TPS-PN-C/4-14-CF8/579 / 20429400",
+  "CDH1289A/P-SAY S-18931B / 1296568000",
+  "W8521M/INR LNS1 / 2538074600",
+  "AS AND GR/M5-52-CF8/489 / 1873246700",
+  "W8521M/CORD CP1 / 3008943500",
+  "HOTMELT/M-800-G / 2451882500",
+  "W8521M/BKT / 3497333400",
+  "W8521M/LNS HL / 3686879100",
+  "W8521M/CORD CP2 / 5292570300",
+  "NUT CLIP 5MM / 90677-KAN-T002",
+  "W8521M/EXT / 6253543100",
+  "W8521M/REF S-AY / 6672709200",
+  "WS-GRIP/5/017 / 6067069200",
+  "W8521M/CORD CP3 / 7495498700",
+  "W8521R/INR LNS2 / 8823406500",
+  "CDH1326A/LDU M/PKG1 / 7898681600",
+  "CDH1326A/LDU M/PKG2 / 6766950900",
+] as const;
+
 export const SHIFT_OPTIONS = [
   { value: "Morning Shift (1st)", label: "Morning Shift (1st)" },
   { value: "Night Shift (2nd)", label: "Night Shift (2nd)" },

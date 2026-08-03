@@ -10,6 +10,7 @@ import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
   FG_ROWS,
   HEADER_FIELD_LABELS,
+  IP_PARTS_DEFECT_CODES,
   IP_ROWS,
   SHIFT_OPTIONS,
   fgFieldLabel,
@@ -89,6 +90,13 @@ function getTodayDateString(): string {
   return `${y}-${m}-${day}`;
 }
 
+function buildDefaultIpRows(): DefectRowValues[] {
+  return Array.from({ length: IP_ROWS }, (_, index) => ({
+    ...emptyDefectRow(),
+    defectCodeName: IP_PARTS_DEFECT_CODES[index] ?? "",
+  }));
+}
+
 function buildDefaultValues(): DefectLossReportFormValues {
   const today = getTodayDateString();
   return {
@@ -101,7 +109,7 @@ function buildDefaultValues(): DefectLossReportFormValues {
     productionDate: today,
     shift: "",
     fgRows: Array.from({ length: FG_ROWS }, () => emptyDefectRow()),
-    ipRows: Array.from({ length: IP_ROWS }, () => emptyDefectRow()),
+    ipRows: buildDefaultIpRows(),
     fgOverallTotal: "",
     ipOverallTotal: "",
     preparedBy: "",
@@ -444,7 +452,7 @@ export function useDefectLossReport({
             ...parsed.fgRows?.[i],
           })),
           ipRows: Array.from({ length: IP_ROWS }, (_, i) => ({
-            ...emptyDefectRow(),
+            ...buildDefaultIpRows()[i],
             ...parsed.ipRows?.[i],
           })),
         });

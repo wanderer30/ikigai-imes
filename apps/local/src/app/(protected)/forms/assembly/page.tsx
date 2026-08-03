@@ -3,8 +3,7 @@ import { requireAuth } from "@/lib/session";
 import { getPublishedFormsByDepartment } from "@/lib/services/form.service";
 import { getDefectLossReportPrefillValues } from "@/lib/services/defect-loss-report.service";
 import { getPCRAssemblyPrefillFromManagementBoard } from "@/lib/services/pcr-assembly-prefill.service";
-import { listActiveWorkerNames } from "@/lib/services/user.service";
-import { DEFAULT_NURSE_NAMES } from "@/lib/constants/nurses";
+import { getFormPersonnelNames } from "@/lib/services/form-personnel.service";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { DepartmentGroupPanel } from "@/components/forms/DepartmentGroupPanel";
 import { surfaces } from "@/lib/ui/theme";
@@ -12,13 +11,12 @@ import { cn } from "@/lib/utils";
 
 export default async function AssemblyFormsPage() {
   const session = await requireAuth();
-  const [forms, defectLossPrefillValues, workerNames, pcrShiftPrefill] = await Promise.all([
+  const [forms, defectLossPrefillValues, personnel, pcrShiftPrefill] = await Promise.all([
     getPublishedFormsByDepartment("Assembly"),
     getDefectLossReportPrefillValues(session.user.id),
-    listActiveWorkerNames(),
+    getFormPersonnelNames(),
     getPCRAssemblyPrefillFromManagementBoard(session.user.id),
   ]);
-  const nurseNames = [...new Set([...DEFAULT_NURSE_NAMES, ...workerNames])];
 
   return (
     <PageContent>
@@ -47,8 +45,8 @@ export default async function AssemblyFormsPage() {
           forms={forms}
           showHeader={false}
           defectLossPrefillValues={defectLossPrefillValues}
-          workerNames={workerNames}
-          nurseNames={nurseNames}
+          workerNames={personnel.workerNames}
+          nurseNames={personnel.nurseNames}
           pcrShiftPrefill={pcrShiftPrefill}
         />
       )}

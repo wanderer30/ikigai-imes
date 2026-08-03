@@ -25,6 +25,9 @@ import {
   getPartFieldLabel,
   getProcessFieldLabel,
 } from "@/lib/constants/production-control-record-assembly";
+import {
+  ASSEMBLY_PARTS_CATALOG,
+} from "@/lib/constants/assembly-parts-catalog";
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 
 const preprocessOptionalNumber = (val: unknown) => {
@@ -174,6 +177,17 @@ function emptyPart(): PartRowValues {
   };
 }
 
+function buildPartFromCatalog(index: number): PartRowValues {
+  const entry = ASSEMBLY_PARTS_CATALOG[index];
+  if (!entry) return emptyPart();
+  return {
+    ...emptyPart(),
+    partName: entry.partName,
+    partNumber: entry.partNumber,
+    supplier: entry.supplier,
+  };
+}
+
 function emptyFourMShifts() {
   return { shift1: "" as YesNoValue, shift2: "" as YesNoValue };
 }
@@ -203,7 +217,7 @@ function buildDefaultValues(productionDate?: string): PCRAssemblyFormValues {
     },
     defectCategories: DEFECT_CATEGORIES.map(() => emptyDefectCategory()),
     defectCategoryLabels: DEFECT_CATEGORIES.map(() => ""),
-    parts: Array.from({ length: PARTS_COUNT }, () => emptyPart()),
+    parts: Array.from({ length: PARTS_COUNT }, (_, index) => buildPartFromCatalog(index)),
     fourM: {
       Man: emptyFourMShifts(),
       Machine: emptyFourMShifts(),

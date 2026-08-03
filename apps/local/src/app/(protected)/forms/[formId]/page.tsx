@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { FormStatus, UserRole } from "@prisma/client";
-import { requireAuth } from "@/lib/session";
+import { requireAuth, isDeveloper } from "@/lib/session";
 import { getFormById } from "@/lib/services/form.service";
 import { groupVersionIntoSections } from "@/lib/services/form-sections";
 import { FormBuilderPageClient } from "@/components/forms/form-builder-page-client";
@@ -13,8 +13,11 @@ export const dynamic = "force-dynamic";
 
 export default async function FormBuilderPage({ params }: PageProps) {
   const session = await requireAuth();
-  if (session.user.role !== UserRole.ADMIN) {
-    redirect("/forms");
+  if (
+    session.user.role !== UserRole.ADMIN ||
+    !isDeveloper(session.user.role as UserRole, session.user.username)
+  ) {
+    redirect("/forms/assembly");
   }
 
   const { formId } = await params;

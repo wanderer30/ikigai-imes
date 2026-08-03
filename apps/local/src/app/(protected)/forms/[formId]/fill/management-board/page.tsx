@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getPublishedFormFieldsForFill } from "@/lib/services/form.service";
-import { listActiveWorkerNames } from "@/lib/services/user.service";
+import { getFormPersonnelNames } from "@/lib/services/form-personnel.service";
 import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
 import { ManagementBoardForm } from "@/components/forms/management-board/ManagementBoardForm";
 
@@ -10,9 +10,9 @@ type PageProps = {
 
 export default async function ManagementBoardFillPage({ params }: PageProps) {
   const { formId } = await params;
-  const [result, workerNames] = await Promise.all([
+  const [result, personnel] = await Promise.all([
     getPublishedFormFieldsForFill(formId),
-    listActiveWorkerNames(),
+    getFormPersonnelNames(),
   ]);
   if (!result) notFound();
 
@@ -25,7 +25,7 @@ export default async function ManagementBoardFillPage({ params }: PageProps) {
       formId={result.form.id}
       formVersionId={result.formVersionId}
       fields={result.fields}
-      workerNames={workerNames}
+      workerNames={personnel.workerNames}
     />
   );
 }

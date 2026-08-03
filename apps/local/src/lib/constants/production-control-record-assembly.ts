@@ -180,7 +180,7 @@ export const PCR_ASSEMBLY_FIELD_LABELS = {
   partNumber: "Part Number",
   descriptionOfConcessions: "Description of Concessions",
   concessionDetails: "Concession Details",
-  firstArticleContent: "First Article Content (when 4M Change)",
+  firstArticleContent: "First Article Content (when there is 4M Change)",
   signOffRemarks: "Sign-off Remarks",
   confirmedBy: "Confirmed By (Supervisor)",
   approvedBy: "Approved By (Manager)",

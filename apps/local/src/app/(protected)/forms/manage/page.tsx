@@ -1,14 +1,17 @@
 import { redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
-import { requireAuth } from "@/lib/session";
+import { requireAuth, isDeveloper } from "@/lib/session";
 import { listForms } from "@/lib/services/form.service";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { ManageFormsClient } from "@/components/forms/manage-forms-client";
 
 export default async function ManageFormsPage() {
   const session = await requireAuth();
-  if (session.user.role !== UserRole.ADMIN) {
-    redirect("/forms");
+  if (
+    session.user.role !== UserRole.ADMIN ||
+    !isDeveloper(session.user.role as UserRole, session.user.username)
+  ) {
+    redirect("/forms/assembly");
   }
 
   const forms = await listForms();

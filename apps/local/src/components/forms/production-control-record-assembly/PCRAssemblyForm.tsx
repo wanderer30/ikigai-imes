@@ -8,9 +8,14 @@ import {
   FOURM_REMINDER_TEXT,
   isCustomDefectCategoryLabel,
   PARTS_COUNT,
+  PCR_ASSEMBLY_FIELD_LABELS,
   SHIFTS,
   type YesNoValue,
 } from "@/lib/constants/production-control-record-assembly";
+import {
+  ASSEMBLY_PARTS_CATALOG,
+  PART_FIELD_NA_VALUE,
+} from "@/lib/constants/assembly-parts-catalog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NameSelect } from "@/components/forms/NameSelect";
@@ -81,6 +86,56 @@ function YesNoRadio({
           {opt}
         </label>
       ))}
+    </div>
+  );
+}
+
+const catalogPartNames = ASSEMBLY_PARTS_CATALOG.map((entry) => entry.partName).filter(Boolean);
+
+function applyCatalogPartSelection(
+  partName: string,
+  index: number,
+  setValue: ReturnType<typeof usePCRAssembly>["form"]["setValue"],
+) {
+  const match = ASSEMBLY_PARTS_CATALOG.find((entry) => entry.partName === partName);
+  if (!match) {
+    setValue(`parts.${index}.partName`, partName, { shouldDirty: true });
+    return;
+  }
+  setValue(`parts.${index}.partName`, match.partName, { shouldDirty: true });
+  setValue(`parts.${index}.partNumber`, match.partNumber, { shouldDirty: true });
+  setValue(`parts.${index}.supplier`, match.supplier, { shouldDirty: true });
+}
+
+function NaTextField({
+  value,
+  onChange,
+  onSetNa,
+  listId,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSetNa: () => void;
+  listId: string;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <input
+        list={listId}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cellInputClass}
+      />
+      <datalist id={listId}>
+        <option value={PART_FIELD_NA_VALUE} />
+      </datalist>
+      <button
+        type="button"
+        onClick={onSetNa}
+        className="shrink-0 text-[10px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+      >
+        N/A
+      </button>
     </div>
   );
 }
@@ -551,7 +606,7 @@ export function PCRAssemblyForm({
                   )}
                   <div>
                     <label className="mb-1 block text-xs font-semibold">
-                      First Article Content (when 4M Change)
+                      {PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent}
                     </label>
                     <textarea
                       rows={3}
@@ -608,6 +663,12 @@ export function PCRAssemblyForm({
             </div>
 
             <div className="overflow-x-auto">
+              {catalogPartNames.length > 0 && (
+                <p className="mb-2 px-1 text-xs text-gray-500 dark:text-gray-400">
+                  Select part name, number, and supplier from the reference catalog. Use N/A for
+                  lot and marking fields when not applicable.
+                </p>
+              )}
               <table className="w-full min-w-[1000px] border-collapse text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-900">
@@ -628,10 +689,25 @@ export function PCRAssemblyForm({
                     <tr key={index}>
                       <td className={cn(tdClass, "text-center font-medium")}>{index + 1}</td>
                       <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
-                          {...register(`parts.${index}.partName`)}
-                        />
+                        {catalogPartNames.length > 0 ? (
+                          <Controller
+                            control={control}
+                            name={`parts.${index}.partName`}
+                            render={({ field }) => (
+                              <NameSelect
+                                value={field.value ?? ""}
+                                onChange={(value) => applyCatalogPartSelection(value, index, setValue)}
+                                options={catalogPartNames}
+                                className="text-xs"
+                              />
+                            )}
+                          />
+                        ) : (
+                          <input
+                            className={cellInputClass}
+                            {...register(`parts.${index}.partName`)}
+                          />
+                        )}
                       </td>
                       <td className={tdClass}>
                         <input
@@ -662,27 +738,75 @@ export function PCRAssemblyForm({
                         />
                       </td>
                       <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
-                          {...register(`parts.${index}.startLotNo`)}
+                        <Controller
+                          control={control}
+                          name={`parts.${index}.startLotNo`}
+                          render={({ field }) => (
+                            <NaTextField
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onSetNa={() =>
+                                setValue(`parts.${index}.startLotNo`, PART_FIELD_NA_VALUE, {
+                                  shouldDirty: true,
+                                })
+                              }
+                              listId={`part-${index}-start-lot`}
+                            />
+                          )}
                         />
                       </td>
                       <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
-                          {...register(`parts.${index}.middleLotNo`)}
+                        <Controller
+                          control={control}
+                          name={`parts.${index}.middleLotNo`}
+                          render={({ field }) => (
+                            <NaTextField
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onSetNa={() =>
+                                setValue(`parts.${index}.middleLotNo`, PART_FIELD_NA_VALUE, {
+                                  shouldDirty: true,
+                                })
+                              }
+                              listId={`part-${index}-middle-lot`}
+                            />
+                          )}
                         />
                       </td>
                       <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
-                          {...register(`parts.${index}.endLotNo`)}
+                        <Controller
+                          control={control}
+                          name={`parts.${index}.endLotNo`}
+                          render={({ field }) => (
+                            <NaTextField
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onSetNa={() =>
+                                setValue(`parts.${index}.endLotNo`, PART_FIELD_NA_VALUE, {
+                                  shouldDirty: true,
+                                })
+                              }
+                              listId={`part-${index}-end-lot`}
+                            />
+                          )}
                         />
                       </td>
                       <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
-                          {...register(`parts.${index}.regardingMarking`)}
+                        <Controller
+                          control={control}
+                          name={`parts.${index}.regardingMarking`}
+                          render={({ field }) => (
+                            <NaTextField
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onSetNa={() =>
+                                setValue(`parts.${index}.regardingMarking`, PART_FIELD_NA_VALUE, {
+                                  shouldDirty: true,
+                                })
+                              }
+                              listId={`part-${index}-marking`}
+                            />
+                          )}
                         />
                       </td>
                     </tr>

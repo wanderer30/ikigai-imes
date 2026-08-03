@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { DEFECT_CODES, FG_ROWS, IP_ROWS } from "@/lib/constants/defect-loss-report";
+import { DEFECT_CODES, FG_ROWS, IP_PARTS_DEFECT_CODES, IP_ROWS } from "@/lib/constants/defect-loss-report";
 import { DefectCodeReference } from "@/components/forms/defect-loss-report/DefectCodeReference";
 import { cn } from "@/lib/utils";
 import {
@@ -51,6 +51,7 @@ function DefectTableSection({
   computedRows,
   register,
   headerAction,
+  defectCodeListId = "defect-codes",
 }: {
   title: string;
   sectionKey: "fgRows" | "ipRows";
@@ -59,6 +60,7 @@ function DefectTableSection({
   computedRows: DefectRowValues[];
   register: ReturnType<typeof useDefectLossReport>["form"]["register"];
   headerAction?: ReactNode;
+  defectCodeListId?: string;
 }) {
   return (
     <div className="mb-6">
@@ -93,7 +95,7 @@ function DefectTableSection({
                 <td className={cn("p-1", borderClass)}>
                   <input
                     className={cellInputClass}
-                    list="defect-codes"
+                    list={defectCodeListId}
                     {...register(defectRowFieldPath(sectionKey, index, "defectCodeName"))}
                   />
                 </td>
@@ -238,6 +240,14 @@ export function DefectLossReportForm({
               <option key={code} value={code} />
             ))}
           </datalist>
+          <datalist id="ip-defect-codes">
+            {IP_PARTS_DEFECT_CODES.map((code) => (
+              <option key={code} value={code} />
+            ))}
+            {DEFECT_CODES.map((code) => (
+              <option key={`fg-${code}`} value={code} />
+            ))}
+          </datalist>
 
           {/* Header */}
           <table className={cn("mb-4 w-full border-collapse text-sm", borderClass)}>
@@ -343,6 +353,7 @@ export function DefectLossReportForm({
             overallTotal={ipOverallTotal}
             computedRows={computedIpRows}
             register={register}
+            defectCodeListId="ip-defect-codes"
             headerAction={
               <Button
                 type="button"
