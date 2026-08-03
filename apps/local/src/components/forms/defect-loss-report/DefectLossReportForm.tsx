@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { DEFECT_CODES, FG_ROWS, IP_ROWS } from "@/lib/constants/defect-loss-report";
+import { DefectCodeReference } from "@/components/forms/defect-loss-report/DefectCodeReference";
 import { cn } from "@/lib/utils";
 import {
   defectRowFieldPath,
@@ -314,18 +315,7 @@ export function DefectLossReportForm({
           </table>
 
           {/* Defect code reference */}
-          <div className="mb-4 rounded bg-blue-50 p-3 text-xs text-gray-700 dark:bg-blue-950 dark:text-gray-300">
-            <p className="mb-1 font-semibold">DEFECT CODE</p>
-            <p>
-              {DEFECT_CODES.slice(0, 8).join("  ·  ")}
-            </p>
-            <p className="mt-1">
-              {DEFECT_CODES.slice(8).join("  ·  ")}
-            </p>
-            <p className="mt-2 italic">
-              If reject type not listed, select OTH-Other and specify.
-            </p>
-          </div>
+          <DefectCodeReference />
 
           <SectionDivider title="Finished Goods" />
           <DefectTableSection
@@ -338,6 +328,9 @@ export function DefectLossReportForm({
           />
 
           <SectionDivider title="In-Process Parts" />
+          <div className="mb-3">
+            <DefectCodeReference compact />
+          </div>
           <DefectTableSection
             title="II. In-Process Parts"
             sectionKey="ipRows"

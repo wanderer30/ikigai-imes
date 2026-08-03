@@ -2,6 +2,7 @@ import { FileText } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { getPublishedFormsByDepartment } from "@/lib/services/form.service";
 import { getDefectLossReportPrefillValues } from "@/lib/services/defect-loss-report.service";
+import { listActiveWorkerNames } from "@/lib/services/user.service";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { DepartmentGroupPanel } from "@/components/forms/DepartmentGroupPanel";
 import { surfaces } from "@/lib/ui/theme";
@@ -9,9 +10,10 @@ import { cn } from "@/lib/utils";
 
 export default async function AssemblyFormsPage() {
   const session = await requireAuth();
-  const [forms, defectLossPrefillValues] = await Promise.all([
+  const [forms, defectLossPrefillValues, workerNames] = await Promise.all([
     getPublishedFormsByDepartment("Assembly"),
     getDefectLossReportPrefillValues(session.user.id),
+    listActiveWorkerNames(),
   ]);
 
   return (
@@ -41,6 +43,7 @@ export default async function AssemblyFormsPage() {
           forms={forms}
           showHeader={false}
           defectLossPrefillValues={defectLossPrefillValues}
+          workerNames={workerNames}
         />
       )}
     </PageContent>

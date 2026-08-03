@@ -1,13 +1,15 @@
-import { FormStatus, SubmissionStatus } from "@prisma/client";
-import { db } from "@/lib/db";
+import { FormStatus } from "@prisma/client";
 import {
-  MANAGEMENT_BOARD_PREFILL_MAP,
-} from "@/lib/constants/defect-loss-report";
+  getProductionDayKey,
+  isSubmissionForProductionDay,
+} from "@mes/shared";
+import { db } from "@/lib/db";
+import { MANAGEMENT_BOARD_PREFILL_MAP } from "@/lib/constants/defect-loss-report";
 import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
 
 /**
- * Build optional prefill values from the user's latest DONE Management Board submission.
- * Returns labels keyed for the Defect Loss Report form fields.
+ * Build optional prefill values from the user's latest Management Board submission
+ * for the current production day (6:00 AM boundary).
  */
 export async function getDefectLossReportPrefillValues(
   userId: string,
@@ -19,14 +21,17 @@ export async function getDefectLossReportPrefillValues(
 
   if (!mgmtForm) return {};
 
-  const submission = await db.formSubmission.findFirst({
+  const productionDayKey = getProductionDayKey();
+
+  const submissions = await db.formSubmission.findMany({
     where: {
       createdBy: userId,
-      status: SubmissionStatus.DONE,
       formVersion: { formId: mgmtForm.id },
     },
     orderBy: { createdAt: "desc" },
+    take: 20,
     select: {
+      createdAt: true,
       values: {
         select: {
           value: true,
@@ -35,6 +40,10 @@ export async function getDefectLossReportPrefillValues(
       },
     },
   });
+
+  const submission = submissions.find((entry) =>
+    isSubmissionForProductionDay(entry.values, entry.createdAt, productionDayKey),
+  );
 
   if (!submission) return {};
 

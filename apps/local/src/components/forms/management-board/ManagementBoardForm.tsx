@@ -15,13 +15,16 @@ import {
   type SlotRowValues,
 } from "@/components/forms/management-board/useManagementBoard";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
+import { WorkerNameMultiSelect } from "@/components/forms/WorkerNameMultiSelect";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Printer } from "lucide-react";
+import { CheckCircle2, Info, Printer } from "lucide-react";
+import { Controller } from "react-hook-form";
 
 type ManagementBoardFormProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
+  workerNames?: string[];
 };
 
 type ShiftKey = "shift1Slots" | "shift2Slots";
@@ -82,9 +85,15 @@ function ProductionMonitorTableHead() {
           QTY
         </th>
         <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
-          REASON FOR
-          <br />
-          DELAY / ADVANCE
+          <span
+            className="inline-flex items-center justify-center gap-1"
+            title="If there is a difference in delay with respect to target, enter the reason."
+          >
+            REASON FOR
+            <br />
+            DELAY / ADVANCE
+            <Info className="size-3 shrink-0 text-gray-400" aria-hidden />
+          </span>
         </th>
         <th className={cn("p-1 text-xs font-semibold", borderClass)} rowSpan={2}>
           HOT MELT
@@ -205,6 +214,7 @@ export function ManagementBoardForm({
   formId,
   formVersionId,
   fields,
+  workerNames = [],
 }: ManagementBoardFormProps) {
   const {
     form,
@@ -220,8 +230,12 @@ export function ManagementBoardForm({
 
   const {
     register,
+    control,
+    watch,
     formState: { errors },
   } = form;
+
+  const approvedBy = watch("approvedBy");
 
   if (isSuccess) {
     return (
@@ -318,23 +332,13 @@ export function ManagementBoardForm({
               </tr>
               <tr>
                 <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Worker Name 1st Shift:</span>
-                  <input className={cellInputClass} {...register("workerName1st")} />
-                </td>
-                <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Worker Name 2nd Shift:</span>
-                  <input className={cellInputClass} {...register("workerName2nd")} />
+                  <span className="text-xs font-medium">Technician:</span>
+                  <input className={cellInputClass} {...register("technician")} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Part No.:</span>
                   <input className={cellInputClass} {...register("partNo")} />
                   <FieldError message={errors.partNo?.message} />
-                </td>
-              </tr>
-              <tr>
-                <td className={cn("p-1 align-top", borderClass)}>
-                  <span className="text-xs font-medium">Technician:</span>
-                  <input className={cellInputClass} {...register("technician")} />
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Target Defect (%):</span>
@@ -344,12 +348,42 @@ export function ManagementBoardForm({
                     {...register("targetDefect")}
                   />
                 </td>
+              </tr>
+              <tr>
+                <td className={cn("p-1 align-top", borderClass)}>
+                  <span className="text-xs font-medium">Worker Name 1st Shift:</span>
+                  <Controller
+                    control={control}
+                    name="workerName1st"
+                    render={({ field }) => (
+                      <WorkerNameMultiSelect
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        options={workerNames}
+                      />
+                    )}
+                  />
+                </td>
+                <td className={cn("p-1 align-top", borderClass)}>
+                  <span className="text-xs font-medium">Worker Name 2nd Shift:</span>
+                  <Controller
+                    control={control}
+                    name="workerName2nd"
+                    render={({ field }) => (
+                      <WorkerNameMultiSelect
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        options={workerNames}
+                      />
+                    )}
+                  />
+                </td>
                 <td className={cn("p-1", borderClass)} />
               </tr>
             </tbody>
           </table>
 
-          <SectionDivider title="Production Monitor" />
+          <SectionDivider title="Production Output Monitor" />
           <div className="overflow-x-auto">
             <table className={cn("w-full min-w-[1100px] border-collapse text-sm", borderClass)}>
               <ProductionMonitorTableHead />
@@ -420,12 +454,19 @@ export function ManagementBoardForm({
                     Approved By (Manager):
                   </span>
                   <input
+                    readOnly
+                    tabIndex={-1}
+                    value={approvedBy ?? ""}
+                    placeholder="Set by manager on Records page"
                     className={cn(
-                      cellInputClass,
+                      readOnlyClass,
                       "mt-2 block w-full border-b border-gray-300 dark:border-gray-600",
                     )}
-                    {...register("approvedBy")}
                   />
+                  <p className="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
+                    Manager approval is done on the Records page.
+                  </p>
+                  <input type="hidden" {...register("approvedBy")} />
                 </td>
               </tr>
             </tbody>

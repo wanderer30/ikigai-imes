@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FormTabStatusLegend } from "@/components/forms/FormTabStatusLegend";
 import { DepartmentSectionHeader } from "@/components/forms/DepartmentSectionHeader";
 import {
   DedicatedFormRenderer,
@@ -29,6 +30,7 @@ interface DepartmentGroupPanelProps {
   forms: DepartmentPanelForm[];
   showHeader?: boolean;
   defectLossPrefillValues?: Record<string, string>;
+  workerNames?: string[];
 }
 
 function TabStatusDot({ submitted, hasDraft }: { submitted: boolean; hasDraft: boolean }) {
@@ -58,6 +60,7 @@ export function DepartmentGroupPanel({
   forms,
   showHeader = true,
   defectLossPrefillValues,
+  workerNames = [],
 }: DepartmentGroupPanelProps) {
   const [activeFormId, setActiveFormId] = useState(forms[0]?.id ?? "");
   const [statusTick, setStatusTick] = useState(0);
@@ -127,6 +130,7 @@ export function DepartmentGroupPanel({
       ) : null}
 
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
+        <FormTabStatusLegend />
         <div
           className={cn(
             "flex gap-1 overflow-x-auto border-b border-gray-200 bg-white px-4 pt-3 dark:border-gray-700 dark:bg-gray-900",
@@ -172,6 +176,7 @@ export function DepartmentGroupPanel({
                 formVersionId={form.latestVersion.id}
                 fields={form.fields}
                 prefillValues={defectLossPrefillValues}
+                workerNames={workerNames}
               />
             </div>
           ))}

@@ -8,6 +8,15 @@ import {
   type UpdateUserInput,
 } from "@/lib/validation/user.schema";
 
+export async function listActiveWorkerNames(): Promise<string[]> {
+  const users = await db.user.findMany({
+    where: { status: UserStatus.ACTIVE },
+    orderBy: { fullName: "asc" },
+    select: { fullName: true },
+  });
+  return users.map((user) => user.fullName);
+}
+
 export async function listUsers() {
   return db.user.findMany({
     orderBy: { createdAt: "desc" },

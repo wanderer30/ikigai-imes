@@ -191,7 +191,9 @@ export function useDefectLossReport({
 }: UseDefectLossReportProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [prefillApplied, setPrefillApplied] = useState(false);
+  const [prefillApplied, setPrefillApplied] = useState(
+    () => Boolean(prefillValues && Object.keys(prefillValues).length > 0),
+  );
   const prefillMounted = useRef(false);
 
   const fieldIdByLabel = useMemo(

@@ -23,6 +23,7 @@ interface DedicatedFormRendererProps {
   formVersionId: string;
   fields: FormFieldRef[];
   prefillValues?: Record<string, string>;
+  workerNames?: string[];
 }
 
 export function DedicatedFormRenderer({
@@ -31,6 +32,7 @@ export function DedicatedFormRenderer({
   formVersionId,
   fields,
   prefillValues,
+  workerNames = [],
 }: DedicatedFormRendererProps) {
   switch (formName) {
     case MOLDING_TALLY_SHEET_NAME:
@@ -45,7 +47,12 @@ export function DedicatedFormRenderer({
       return <PMCRForm formId={formId} formVersionId={formVersionId} fields={fields} />;
     case MANAGEMENT_BOARD_FORM_NAME:
       return (
-        <ManagementBoardForm formId={formId} formVersionId={formVersionId} fields={fields} />
+        <ManagementBoardForm
+          formId={formId}
+          formVersionId={formVersionId}
+          fields={fields}
+          workerNames={workerNames}
+        />
       );
     case DEFECT_LOSS_REPORT_FORM_NAME:
       return (
