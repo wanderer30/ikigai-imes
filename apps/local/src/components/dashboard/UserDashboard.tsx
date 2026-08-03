@@ -12,34 +12,37 @@ function formatQty(value: number) {
   return value.toLocaleString();
 }
 
-export function UserDashboard({ stats }: UserDashboardProps) {
+function formatProductionDaySubtitle(prefix: string) {
   const todayLabel = new Date().toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
     day: "numeric",
   });
+  return `${prefix} since 6:00 AM · ${todayLabel}`;
+}
 
+export function UserDashboard({ stats }: UserDashboardProps) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           title="Planned Quantity"
           value={formatQty(stats.plannedQty)}
-          subtitle={`My entries today · ${todayLabel}`}
+          subtitle={formatProductionDaySubtitle("My entries")}
           icon={Target}
           color="blue"
         />
         <StatCard
           title="Actual Quantity"
           value={formatQty(stats.actualQty)}
-          subtitle={`My entries today · ${todayLabel}`}
+          subtitle={formatProductionDaySubtitle("My entries")}
           icon={ClipboardCheck}
           color="green"
         />
         <StatCard
           title="Defective Quantity"
           value={formatQty(stats.defectiveQty)}
-          subtitle={`My entries today · ${todayLabel}`}
+          subtitle={formatProductionDaySubtitle("My entries")}
           icon={AlertTriangle}
           color="red"
         />

@@ -12,34 +12,37 @@ function formatQty(value: number) {
   return value.toLocaleString();
 }
 
-export function AdminDashboard({ stats }: AdminDashboardProps) {
+function formatProductionDaySubtitle(prefix: string) {
   const todayLabel = new Date().toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
     day: "numeric",
   });
+  return `${prefix} since 6:00 AM · ${todayLabel}`;
+}
 
+export function AdminDashboard({ stats }: AdminDashboardProps) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           title="Planned Quantity"
           value={formatQty(stats.plannedQty)}
-          subtitle={`Today · ${todayLabel}`}
+          subtitle={formatProductionDaySubtitle("Today")}
           icon={Target}
           color="blue"
         />
         <StatCard
           title="Actual Quantity"
           value={formatQty(stats.actualQty)}
-          subtitle={`Today · ${todayLabel}`}
+          subtitle={formatProductionDaySubtitle("Today")}
           icon={ClipboardCheck}
           color="green"
         />
         <StatCard
           title="Defective Quantity"
           value={formatQty(stats.defectiveQty)}
-          subtitle={`Today · ${todayLabel}`}
+          subtitle={formatProductionDaySubtitle("Today")}
           icon={AlertTriangle}
           color="red"
         />

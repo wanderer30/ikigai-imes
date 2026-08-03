@@ -1,8 +1,9 @@
 import { UserRole } from "@prisma/client";
 import {
   aggregateQuantitiesFromValues,
-  getLocalDateKey,
-  isSubmissionForToday,
+  getProductionDayKey,
+  getProductionDayStart,
+  isSubmissionForProductionDay,
 } from "@mes/shared";
 import { AUDIT_ACTION_LABELS } from "@/lib/constants/audit-actions";
 import { db } from "@/lib/db";
@@ -26,10 +27,15 @@ export type DailyProductionTotals = {
 async function getDailyProductionTotals(
   userId?: string,
 ): Promise<DailyProductionTotals> {
-  const todayKey = getLocalDateKey();
+  const productionDayKey = getProductionDayKey();
+  const fetchFrom = getProductionDayStart();
+  fetchFrom.setDate(fetchFrom.getDate() - 1);
 
   const submissions = await db.formSubmission.findMany({
-    where: userId ? { createdBy: userId } : undefined,
+    where: {
+      createdAt: { gte: fetchFrom },
+      ...(userId ? { createdBy: userId } : {}),
+    },
     select: {
       createdAt: true,
       values: {
@@ -46,7 +52,13 @@ async function getDailyProductionTotals(
   let defectiveQty = 0;
 
   for (const submission of submissions) {
-    if (!isSubmissionForToday(submission.values, submission.createdAt, todayKey)) {
+    if (
+      !isSubmissionForProductionDay(
+        submission.values,
+        submission.createdAt,
+        productionDayKey,
+      )
+    ) {
       continue;
     }
     const totals = aggregateQuantitiesFromValues(submission.values);

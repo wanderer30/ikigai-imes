@@ -10,6 +10,8 @@ import { AdminDashboard } from "@/components/dashboard/AdminDashboard";
 import { DashboardGreeting } from "@/components/dashboard/DashboardGreeting";
 import { UserDashboard } from "@/components/dashboard/UserDashboard";
 
+export const dynamic = "force-dynamic";
+
 export default async function DashboardPage() {
   const session = await requireAuth();
   const isAdmin = session.user.role === UserRole.ADMIN;
