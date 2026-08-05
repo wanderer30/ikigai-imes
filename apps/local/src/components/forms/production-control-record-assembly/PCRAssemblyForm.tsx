@@ -93,23 +93,6 @@ function YesNoRadio({
   );
 }
 
-const catalogPartNames = ASSEMBLY_PARTS_CATALOG.map((entry) => entry.partName).filter(Boolean);
-
-function applyCatalogPartSelection(
-  partName: string,
-  index: number,
-  setValue: ReturnType<typeof usePCRAssembly>["form"]["setValue"],
-) {
-  const match = ASSEMBLY_PARTS_CATALOG.find((entry) => entry.partName === partName);
-  if (!match) {
-    setValue(`parts.${index}.partName`, partName, { shouldDirty: true });
-    return;
-  }
-  setValue(`parts.${index}.partName`, match.partName, { shouldDirty: true });
-  setValue(`parts.${index}.partNumber`, match.partNumber, { shouldDirty: true });
-  setValue(`parts.${index}.supplier`, match.supplier, { shouldDirty: true });
-}
-
 function NaTextField({
   value,
   onChange,
@@ -712,9 +695,9 @@ export function PCRAssemblyForm({
             </div>
 
             <div className="overflow-x-auto">
-              {catalogPartNames.length > 0 && (
+              {ASSEMBLY_PARTS_CATALOG.length > 0 && (
                 <p className="mb-2 px-1 text-xs text-gray-500 dark:text-gray-400">
-                  Select part name, number, and supplier from the reference catalog. Use N/A for
+                  Part name and part number are prefilled from the reference list. Use N/A for
                   lot and marking fields when not applicable.
                 </p>
               )}
@@ -738,25 +721,10 @@ export function PCRAssemblyForm({
                     <tr key={index}>
                       <td className={cn(tdClass, "text-center font-medium")}>{index + 1}</td>
                       <td className={tdClass}>
-                        {catalogPartNames.length > 0 ? (
-                          <Controller
-                            control={control}
-                            name={`parts.${index}.partName`}
-                            render={({ field }) => (
-                              <NameSelect
-                                value={field.value ?? ""}
-                                onChange={(value) => applyCatalogPartSelection(value, index, setValue)}
-                                options={catalogPartNames}
-                                className="text-xs"
-                              />
-                            )}
-                          />
-                        ) : (
-                          <input
-                            className={cellInputClass}
-                            {...register(`parts.${index}.partName`)}
-                          />
-                        )}
+                        <input
+                          className={cellInputClass}
+                          {...register(`parts.${index}.partName`)}
+                        />
                       </td>
                       <td className={tdClass}>
                         <input
