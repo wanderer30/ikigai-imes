@@ -1,15 +1,18 @@
 "use client";
 
+import { useMemo } from "react";
 import {
   ASSEMBLY_PROCESSES,
   DEFECT_CATEGORIES,
-  DEFECT_CATEGORY_RESPONSIBLE,
+  DEFECT_CATEGORY_DEFAULT_RESPONSIBLE,
+  DEFECT_RESPONSIBLE_OPTIONS,
   FOURM_ITEMS,
   FOURM_REMINDER_TEXT,
   isCustomDefectCategoryLabel,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
   SHIFTS,
+  type DefectResponsibleOption,
   type YesNoValue,
 } from "@/lib/constants/production-control-record-assembly";
 import {
@@ -140,6 +143,29 @@ function NaTextField({
   );
 }
 
+function buildResponsibleGroupMeta(
+  responsible: DefectResponsibleOption[] | undefined,
+): { isStart: boolean; rowSpan: number }[] {
+  const values =
+    responsible ??
+    DEFECT_CATEGORIES.map((category) => DEFECT_CATEGORY_DEFAULT_RESPONSIBLE[category]);
+  const meta: { isStart: boolean; rowSpan: number }[] = [];
+
+  let index = 0;
+  while (index < values.length) {
+    let span = 1;
+    while (index + span < values.length && values[index + span] === values[index]) {
+      span += 1;
+    }
+    for (let offset = 0; offset < span; offset += 1) {
+      meta[index + offset] = { isStart: offset === 0, rowSpan: span };
+    }
+    index += span;
+  }
+
+  return meta;
+}
+
 export function PCRAssemblyForm({
   formId,
   formVersionId,
@@ -169,6 +195,12 @@ export function PCRAssemblyForm({
     watch,
     formState: { errors },
   } = form;
+
+  const defectCategoryResponsible = watch("defectCategoryResponsible");
+  const responsibleGroupMeta = useMemo(
+    () => buildResponsibleGroupMeta(defectCategoryResponsible),
+    [defectCategoryResponsible],
+  );
 
   if (isSuccess) {
     return (
@@ -476,26 +508,43 @@ export function PCRAssemblyForm({
                 </thead>
                 <tbody>
                   {DEFECT_CATEGORIES.map((category, index) => {
-                    const responsible = DEFECT_CATEGORY_RESPONSIBLE[category];
-                    const showResponsibleHeader =
-                      index === 0 ||
-                      DEFECT_CATEGORY_RESPONSIBLE[DEFECT_CATEGORIES[index - 1]!] !== responsible;
+                    const group = responsibleGroupMeta[index] ?? {
+                      isStart: true,
+                      rowSpan: 1,
+                    };
 
                     return (
                       <tr key={category}>
-                        {showResponsibleHeader ? (
+                        {group.isStart ? (
                           <td
-                            rowSpan={
-                              DEFECT_CATEGORIES.filter(
-                                (c) => DEFECT_CATEGORY_RESPONSIBLE[c] === responsible,
-                              ).length
-                            }
-                            className={cn(
-                              tdClass,
-                              "align-middle text-xs font-semibold text-gray-700 dark:text-gray-300",
-                            )}
+                            rowSpan={group.rowSpan}
+                            className={cn(tdClass, "align-middle p-1")}
                           >
-                            {responsible}
+                            <Controller
+                              control={control}
+                              name={`defectCategoryResponsible.${index}`}
+                              render={({ field }) => (
+                                <NameSelect
+                                  value={field.value ?? ""}
+                                  onChange={(value) => {
+                                    const option = value as DefectResponsibleOption;
+                                    for (
+                                      let row = index;
+                                      row < index + group.rowSpan;
+                                      row += 1
+                                    ) {
+                                      setValue(
+                                        `defectCategoryResponsible.${row}`,
+                                        option,
+                                        { shouldDirty: true },
+                                      );
+                                    }
+                                  }}
+                                  options={[...DEFECT_RESPONSIBLE_OPTIONS]}
+                                  className="text-xs font-semibold"
+                                />
+                              )}
+                            />
                           </td>
                         ) : null}
                         <td className={cn(tdClass, "text-xs")}>

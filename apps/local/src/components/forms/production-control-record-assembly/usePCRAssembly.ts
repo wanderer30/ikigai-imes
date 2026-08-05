@@ -11,6 +11,8 @@ import {
   ASSEMBLY_PROCESSES,
   DAY_SUMMARY_FIELD_LABELS,
   DEFECT_CATEGORIES,
+  DEFECT_CATEGORY_DEFAULT_RESPONSIBLE,
+  DEFECT_RESPONSIBLE_OPTIONS,
   FOURM_ITEMS,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
@@ -94,6 +96,9 @@ const pcrAssemblySchema = z.object({
   daySummary: daySummarySchema,
   defectCategories: z.array(defectCategorySchema).length(DEFECT_CATEGORIES.length),
   defectCategoryLabels: z.array(z.string()).length(DEFECT_CATEGORIES.length),
+  defectCategoryResponsible: z
+    .array(z.enum(DEFECT_RESPONSIBLE_OPTIONS))
+    .length(DEFECT_CATEGORIES.length),
   parts: z.array(partFieldSchema).length(PARTS_COUNT),
   fourM: z.object({
     Man: fourMShiftSchema,
@@ -217,6 +222,9 @@ function buildDefaultValues(productionDate?: string): PCRAssemblyFormValues {
     },
     defectCategories: DEFECT_CATEGORIES.map(() => emptyDefectCategory()),
     defectCategoryLabels: DEFECT_CATEGORIES.map(() => ""),
+    defectCategoryResponsible: DEFECT_CATEGORIES.map(
+      (category) => DEFECT_CATEGORY_DEFAULT_RESPONSIBLE[category],
+    ),
     parts: Array.from({ length: PARTS_COUNT }, (_, index) => buildPartFromCatalog(index)),
     fourM: {
       Man: emptyFourMShifts(),
@@ -604,6 +612,18 @@ export function usePCRAssembly({
           defectCategoryLabels: DEFECT_CATEGORIES.map(
             (_, i) => parsed.defectCategoryLabels?.[i] ?? "",
           ),
+          defectCategoryResponsible: DEFECT_CATEGORIES.map((category, i) => {
+            const saved = parsed.defectCategoryResponsible?.[i];
+            if (
+              saved &&
+              DEFECT_RESPONSIBLE_OPTIONS.includes(
+                saved as (typeof DEFECT_RESPONSIBLE_OPTIONS)[number],
+              )
+            ) {
+              return saved as (typeof DEFECT_RESPONSIBLE_OPTIONS)[number];
+            }
+            return DEFECT_CATEGORY_DEFAULT_RESPONSIBLE[category];
+          }),
           parts: Array.from({ length: PARTS_COUNT }, (_, i) => ({
             ...emptyPart(),
             ...parsed.parts?.[i],

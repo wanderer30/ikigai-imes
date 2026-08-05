@@ -36,31 +36,45 @@ export const DEFECT_CATEGORIES = [
   "Others 7",
 ] as const;
 
-/** Responsible section per defect row (matches physical form groupings). */
-export const DEFECT_CATEGORY_RESPONSIBLE: Record<(typeof DEFECT_CATEGORIES)[number], string> = {
-  "Finished Goods with defect due to defective/faulty process": "Quality Control",
-  "Finished Goods/Conformity process": "Quality Control",
-  "Mis-assembly": "Assembly",
-  "Incomplete Parts": "Assembly",
-  "Molding/Evaporation/Position": "Assembly",
-  "Excess Glue": "Assembly",
-  "Lighting NG": "Assembly",
-  "Air Leak NG": "Assembly",
-  "Others 1": "Assembly",
-  "Others 2": "Assembly",
-  "Lens": "Assembly",
-  "Reflector": "Assembly",
-  "Housing": "Assembly",
-  "Extension": "Assembly",
-  "Others 3": "Assembly",
-  "Others 4": "Assembly",
-  "Others 5": "Assembly",
-  "Bulb": "Assembly",
-  "Cord CP": "Assembly",
-  "PWB": "Assembly",
-  "Others 6": "Assembly",
-  "Others 7": "Assembly",
+export const DEFECT_RESPONSIBLE_OPTIONS = [
+  "Production Assembly",
+  "Parts Manufacturing",
+  "Procurement",
+] as const;
+
+export type DefectResponsibleOption = (typeof DEFECT_RESPONSIBLE_OPTIONS)[number];
+
+/** Default responsible section per defect row (matches physical form groupings). */
+export const DEFECT_CATEGORY_DEFAULT_RESPONSIBLE: Record<
+  (typeof DEFECT_CATEGORIES)[number],
+  DefectResponsibleOption
+> = {
+  "Finished Goods with defect due to defective/faulty process": "Parts Manufacturing",
+  "Finished Goods/Conformity process": "Parts Manufacturing",
+  "Mis-assembly": "Production Assembly",
+  "Incomplete Parts": "Production Assembly",
+  "Molding/Evaporation/Position": "Production Assembly",
+  "Excess Glue": "Production Assembly",
+  "Lighting NG": "Production Assembly",
+  "Air Leak NG": "Production Assembly",
+  "Others 1": "Production Assembly",
+  "Others 2": "Production Assembly",
+  "Lens": "Production Assembly",
+  "Reflector": "Production Assembly",
+  "Housing": "Production Assembly",
+  "Extension": "Production Assembly",
+  "Others 3": "Production Assembly",
+  "Others 4": "Production Assembly",
+  "Others 5": "Production Assembly",
+  "Bulb": "Procurement",
+  "Cord CP": "Procurement",
+  "PWB": "Production Assembly",
+  "Others 6": "Production Assembly",
+  "Others 7": "Production Assembly",
 };
+
+/** @deprecated Use DEFECT_CATEGORY_DEFAULT_RESPONSIBLE */
+export const DEFECT_CATEGORY_RESPONSIBLE = DEFECT_CATEGORY_DEFAULT_RESPONSIBLE;
 
 export function isCustomDefectCategoryLabel(label: (typeof DEFECT_CATEGORIES)[number]): boolean {
   return label.startsWith("Others ");
