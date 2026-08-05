@@ -16,6 +16,7 @@ import {
   FOURM_ITEMS,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
+  PCR_ASSEMBLY_LEGACY_FIELD_LABELS,
   PART_FIELD_KEYS,
   PROCESS_FIELD_KEYS,
   SHIFT_DEFAULT_TIMES,
@@ -493,7 +494,9 @@ export function usePCRAssembly({
             : null,
         },
         {
-          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent),
+          fieldId: resolveFieldId(PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent, [
+            PCR_ASSEMBLY_LEGACY_FIELD_LABELS.firstArticleContent,
+          ]),
           value: serializeOptionalString(values.firstArticleContent),
         },
       );

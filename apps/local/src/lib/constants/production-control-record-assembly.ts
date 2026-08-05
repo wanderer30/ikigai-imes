@@ -201,6 +201,11 @@ export const PCR_ASSEMBLY_FIELD_LABELS = {
   issuedBy: "Issued By (Supervisor/Group Head)",
 } as const;
 
+/** Labels stored in DB before field renames — used for submit fallbacks and seed migrations. */
+export const PCR_ASSEMBLY_LEGACY_FIELD_LABELS = {
+  firstArticleContent: "First Article Content (when 4M Change)",
+} as const;
+
 export function getProcessFieldLabel(
   process: (typeof ASSEMBLY_PROCESSES)[number],
   key: ProcessFieldKey,

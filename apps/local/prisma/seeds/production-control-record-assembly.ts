@@ -6,6 +6,7 @@ import {
   FOURM_ITEMS,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
+  PCR_ASSEMBLY_LEGACY_FIELD_LABELS,
   PROCESS_FIELD_SUFFIXES,
   PART_FIELD_SUFFIXES,
   SHIFT_INDICES,
@@ -230,8 +231,28 @@ async function main() {
   }
   console.log(`  ✓ Found admin user: ${admin.fullName}`);
 
-  const existing = await prisma.form.findFirst({ where: { name: FORM_NAME } });
+  const existing = await prisma.form.findFirst({
+    where: { name: FORM_NAME },
+    include: {
+      versions: { orderBy: { versionNumber: "desc" }, take: 1 },
+    },
+  });
   if (existing) {
+    const formVersionId = existing.versions[0]?.id;
+    if (formVersionId) {
+      const legacyLabel = PCR_ASSEMBLY_LEGACY_FIELD_LABELS.firstArticleContent;
+      const currentLabel = PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent;
+      const legacyField = await prisma.formField.findFirst({
+        where: { formVersionId, label: legacyLabel },
+      });
+      if (legacyField) {
+        await prisma.formField.update({
+          where: { id: legacyField.id },
+          data: { label: currentLabel },
+        });
+        console.log(`  ✓ Renamed field "${legacyLabel}" → "${currentLabel}"`);
+      }
+    }
     console.log(`\n  ⚠ Form "${FORM_NAME}" already exists (id: ${existing.id}). Skipping.`);
     return;
   }
