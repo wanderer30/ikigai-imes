@@ -3,7 +3,9 @@
 import type { ReactNode } from "react";
 import { DEFECT_CODES, FG_ROWS, IP_PARTS_DEFECT_CODES, IP_ROWS } from "@/lib/constants/defect-loss-report";
 import { DefectCodeReference } from "@/components/forms/defect-loss-report/DefectCodeReference";
+import { IpPartsCodeReference } from "@/components/forms/defect-loss-report/IpPartsCodeReference";
 import { cn } from "@/lib/utils";
+import { NameSelect } from "@/components/forms/NameSelect";
 import {
   defectRowFieldPath,
   useDefectLossReport,
@@ -12,7 +14,6 @@ import {
 } from "@/components/forms/defect-loss-report/useDefectLossReport";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { Button } from "@/components/ui/button";
-import { NameSelect } from "@/components/forms/NameSelect";
 import { CheckCircle2, Info, Printer } from "lucide-react";
 import { Controller } from "react-hook-form";
 
@@ -50,8 +51,9 @@ function DefectTableSection({
   overallTotal,
   computedRows,
   register,
+  control,
   headerAction,
-  defectCodeListId = "defect-codes",
+  defectCodeOptions,
 }: {
   title: string;
   sectionKey: "fgRows" | "ipRows";
@@ -59,8 +61,9 @@ function DefectTableSection({
   overallTotal: number;
   computedRows: DefectRowValues[];
   register: ReturnType<typeof useDefectLossReport>["form"]["register"];
+  control: ReturnType<typeof useDefectLossReport>["form"]["control"];
   headerAction?: ReactNode;
-  defectCodeListId?: string;
+  defectCodeOptions?: readonly string[];
 }) {
   return (
     <div className="mb-6">
@@ -93,11 +96,26 @@ function DefectTableSection({
               <tr key={`${sectionKey}-${index}`}>
                 <td className={cn("p-1 text-center text-xs", borderClass)}>{index + 1}</td>
                 <td className={cn("p-1", borderClass)}>
-                  <input
-                    className={cellInputClass}
-                    list={defectCodeListId}
-                    {...register(defectRowFieldPath(sectionKey, index, "defectCodeName"))}
-                  />
+                  {defectCodeOptions ? (
+                    <Controller
+                      control={control}
+                      name={defectRowFieldPath(sectionKey, index, "defectCodeName") as `fgRows.${number}.defectCodeName` | `ipRows.${number}.defectCodeName`}
+                      render={({ field }) => (
+                        <NameSelect
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          options={[...defectCodeOptions]}
+                          className="text-xs"
+                        />
+                      )}
+                    />
+                  ) : (
+                    <input
+                      className={cellInputClass}
+                      list="defect-codes"
+                      {...register(defectRowFieldPath(sectionKey, index, "defectCodeName"))}
+                    />
+                  )}
                 </td>
                 <td className={cn("p-1", borderClass)}>
                   <input
@@ -240,14 +258,6 @@ export function DefectLossReportForm({
               <option key={code} value={code} />
             ))}
           </datalist>
-          <datalist id="ip-defect-codes">
-            {IP_PARTS_DEFECT_CODES.map((code) => (
-              <option key={code} value={code} />
-            ))}
-            {DEFECT_CODES.map((code) => (
-              <option key={`fg-${code}`} value={code} />
-            ))}
-          </datalist>
 
           {/* Header */}
           <table className={cn("mb-4 w-full border-collapse text-sm", borderClass)}>
@@ -340,12 +350,12 @@ export function DefectLossReportForm({
             overallTotal={fgOverallTotal}
             computedRows={computedFgRows}
             register={register}
+            control={control}
+            defectCodeOptions={DEFECT_CODES}
           />
 
           <SectionDivider title="In-Process Parts" />
-          <div className="mb-3">
-            <DefectCodeReference compact />
-          </div>
+          <IpPartsCodeReference />
           <DefectTableSection
             title="II. In-Process Parts"
             sectionKey="ipRows"
@@ -353,7 +363,8 @@ export function DefectLossReportForm({
             overallTotal={ipOverallTotal}
             computedRows={computedIpRows}
             register={register}
-            defectCodeListId="ip-defect-codes"
+            control={control}
+            defectCodeOptions={IP_PARTS_DEFECT_CODES}
             headerAction={
               <Button
                 type="button"
