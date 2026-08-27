@@ -149,16 +149,11 @@ export function isSubmissionForProductionDay(
     return normalizeDateKey(formDate) === productionDayKey;
   }
 
-  const start = getProductionDayStart();
-  const end = getProductionDayEnd();
+  const [y, m, d] = productionDayKey.split("-").map(Number);
+  if (!y || !m || !d) return false;
+  const start = new Date(y, m - 1, d, PRODUCTION_DAY_START_HOUR, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  end.setMilliseconds(-1);
   return createdAt >= start && createdAt <= end;
-}
-
-/** @deprecated Use isSubmissionForProductionDay */
-export function isSubmissionForToday(
-  values: SubmissionValueRow[],
-  createdAt: Date,
-  todayKey = getProductionDayKey(),
-): boolean {
-  return isSubmissionForProductionDay(values, createdAt, todayKey);
 }

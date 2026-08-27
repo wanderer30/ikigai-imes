@@ -12,7 +12,6 @@
   "dependencies": {
     "@mes/shared": "workspace:*",
     "@mes/store": "workspace:*",
-    "@mes/ui": "workspace:*",
     "@base-ui/react": "^1.6.0",
     "@hookform/resolvers": "^5.4.0",
     "@radix-ui/react-label": "^2.1.11",

@@ -73,7 +73,7 @@ export function ReportsPageClient({ forms, users }: ReportsPageClientProps) {
 
   async function handleExport() {
     const result = await exportReportCsvAction(reportType, filters);
-    if (!result.success || !result.data) {
+    if (!result.success) {
       toast.error(result.error ?? "Export failed");
       return;
     }

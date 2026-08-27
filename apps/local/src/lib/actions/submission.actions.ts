@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { SubmissionStatus, UserRole } from "@prisma/client";
+import { actionFailure, actionOk } from "@/lib/actions/action-result";
 import { getActorFromSession } from "@/lib/audit-helpers";
 import { AuditAction } from "@/lib/constants/audit-actions";
 import { db } from "@/lib/db";
@@ -42,8 +43,8 @@ async function getSubmissionContext(submissionId: string) {
 }
 
 export async function createSubmissionAction(input: CreateSubmissionInput) {
-  const session = await requireAuth();
   try {
+    const session = await requireAuth();
     const formName = await getSubmissionFormName(input.formVersionId);
     const submission = await createSubmission(input, session.user.id);
     const actor = getActorFromSession(session);
@@ -57,51 +58,55 @@ export async function createSubmissionAction(input: CreateSubmissionInput) {
     revalidatePath("/forms");
     revalidatePath("/records");
     revalidatePath("/dashboard");
-    return { success: true, data: submission };
+    return actionOk(submission);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to submit form",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "createSubmission",
+      fallback: "Unable to save the record. Please try again.",
+      context: { formVersionId: input.formVersionId },
+    });
   }
 }
 
 export async function getSubmissionsAction(filters: SubmissionFiltersInput) {
-  const session = await requireAuth();
   try {
+    const session = await requireAuth();
     const userId =
       session.user.role === UserRole.STANDARD_USER ? session.user.id : undefined;
     const result = await getSubmissions({ ...filters, userId });
-    return { success: true, data: result };
+    return actionOk(result);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to load records",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "getSubmissions",
+      fallback: "Unable to load records. Please try again.",
+    });
   }
 }
 
 export async function getSubmissionDetailAction(submissionId: string) {
-  const session = await requireAuth();
   try {
+    const session = await requireAuth();
     const detail = await getSubmissionDetail(
       submissionId,
       session.user.id,
       session.user.role,
     );
-    return { success: true, data: detail };
+    return actionOk(detail);
   } catch (error) {
-    return {
-      success: false,
-      error:
-        error instanceof Error ? error.message : "Failed to load submission",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "getSubmissionDetail",
+      fallback: "Unable to load the record. Please try again.",
+      context: { submissionId },
+    });
   }
 }
 
 export async function deleteSubmissionAction(submissionId: string) {
-  const session = await requireAdmin();
   try {
+    const session = await requireAdmin();
     const before = await getSubmissionContext(submissionId);
     await deleteSubmission(submissionId);
     const actor = getActorFromSession(session);
@@ -115,12 +120,14 @@ export async function deleteSubmissionAction(submissionId: string) {
     revalidatePath("/records");
     revalidatePath("/dashboard");
     revalidatePath("/audit-log");
-    return { success: true };
+    return actionOk();
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to delete submission",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "deleteSubmission",
+      fallback: "Unable to delete the record. Please try again.",
+      context: { submissionId },
+    });
   }
 }
 
@@ -128,8 +135,8 @@ export async function updateSubmissionStatusAction(
   submissionId: string,
   status: SubmissionStatus,
 ) {
-  const session = await requireAuth();
   try {
+    const session = await requireAdmin();
     const before = await getSubmissionContext(submissionId);
     await updateSubmissionStatus(
       submissionId,
@@ -153,12 +160,14 @@ export async function updateSubmissionStatusAction(
     revalidatePath(`/records/${submissionId}`);
     revalidatePath("/dashboard");
     revalidatePath("/audit-log");
-    return { success: true };
+    return actionOk();
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update status",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "updateSubmissionStatus",
+      fallback: "Unable to update status. Please try again.",
+      context: { submissionId, status },
+    });
   }
 }
 
@@ -166,8 +175,8 @@ export async function updateSubmissionValuesAction(
   submissionId: string,
   values: Record<string, string>,
 ) {
-  const session = await requireAuth();
   try {
+    const session = await requireAuth();
     const before = await getSubmissionContext(submissionId);
     await updateSubmissionValues(
       submissionId,
@@ -188,12 +197,14 @@ export async function updateSubmissionValuesAction(
     revalidatePath(`/records/${submissionId}`);
     revalidatePath(`/records/${submissionId}/edit`);
     revalidatePath("/audit-log");
-    return { success: true };
+    return actionOk();
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update submission",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "updateSubmissionValues",
+      fallback: "Unable to save the record. Please try again.",
+      context: { submissionId },
+    });
   }
 }
 
@@ -204,8 +215,8 @@ export async function exportSubmissionsCsvAction(filters: {
   dateFrom?: string;
   dateTo?: string;
 }) {
-  const session = await requireAuth();
   try {
+    const session = await requireAuth();
     const userId =
       session.user.role === UserRole.STANDARD_USER ? session.user.id : undefined;
     const rows = await getSubmissionsForExport({
@@ -218,12 +229,13 @@ export async function exportSubmissionsCsvAction(filters: {
       sortOrder: "desc",
       userId,
     });
-    return { success: true, data: submissionsToCsv(rows) };
+    return actionOk(submissionsToCsv(rows));
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to export records",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "exportSubmissionsCsv",
+      fallback: "Unable to export records. Please try again.",
+    });
   }
 }
 
@@ -232,8 +244,8 @@ export async function updateSubmissionAction(
   formId: string,
   input: UpdateSubmissionInput,
 ) {
-  const session = await requireAuth();
   try {
+    const session = await requireAuth();
     const before = await getSubmissionContext(submissionId);
     const submission = await updateSubmission(
       submissionId,
@@ -269,11 +281,13 @@ export async function updateSubmissionAction(
     revalidatePath(`/forms/${formId}/records`);
     revalidatePath(`/submissions/${submissionId}/edit`);
     revalidatePath("/audit-log");
-    return { success: true, data: submission };
+    return actionOk(submission);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update submission",
-    };
+    return actionFailure(error, {
+      module: "submission.actions",
+      operation: "updateSubmission",
+      fallback: "Unable to save the record. Please try again.",
+      context: { submissionId, formId },
+    });
   }
 }

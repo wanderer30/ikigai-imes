@@ -13,9 +13,9 @@ Local/offline manufacturing paperwork app, plus a **Vercel demo** that stores al
 
 | Package | Purpose |
 |---------|---------|
-| `@mes/shared` | Shared enums, dynamic-form helpers, date utils |
+| `@mes/shared` | Shared enums, dynamic-form helpers, date utils, `safeCallbackUrl` |
 | `@mes/store` | `DataStore` contract — `PrismaStore` + `CookieStore` |
-| `@mes/ui` | Shared UI primitives (buttons, inputs, etc.) |
+| `@mes/ui` | Orphaned package folder (not wired into apps; do not depend on it without a deliberate revive) |
 
 ## Prerequisites
 
@@ -100,4 +100,15 @@ apps/demo   → CookieStore → session cookies (lz-string chunked)
 
 ## Default accounts (local seed)
 
-Same as demo: `admin` / `admin123`, `user` / `user123`.
+Same as demo: `admin` / `admin123`, `user` / `user123`. **Change these immediately** on any network-reachable install.
+
+## Docs
+
+- [`apps/local/DEVELOPER.md`](apps/local/DEVELOPER.md) — coding standards, structure, troubleshooting, how to add features
+- [`apps/local/LOGGING.md`](apps/local/LOGGING.md) — operational logging, log locations, client PC retrieval
+- [`apps/local/FINAL_REPORT.md`](apps/local/FINAL_REPORT.md) — Phase 1–6 hardening handoff summary
+- [`apps/local/tools/README.md`](apps/local/tools/README.md) — Windows client packaging & licensing
+
+## Operational logs (`@mes/local`)
+
+On a client PC, logs live in `<install>/logs/` (`app.log`, `error.log`, `launcher.log`). In development they go to `apps/local/logs/`. Full guide: [`apps/local/LOGGING.md`](apps/local/LOGGING.md).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubmissionStatus } from "@prisma/client";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { updateSubmissionAction } from "@/lib/actions/submission.actions";
 import { submissionValuesToFormValues } from "@/lib/services/dynamic-form.schema";
 import type { FormSectionWithFields } from "@/lib/services/form-sections";
 import { DynamicFormRenderer } from "@/components/forms/dynamic-form-renderer";
+import { DedicatedFormRenderer } from "@/components/forms/DedicatedFormRenderer";
 import {
   BackLink,
   AppHeader,
@@ -15,7 +16,6 @@ import {
   PageContent,
 } from "@/components/layout/app-header";
 import { SubmissionStatusBadge } from "@/components/records/SubmissionStatusBadge";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -25,10 +25,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { submissionStatusLabels } from "@/lib/constants";
+import { isAssemblyDedicatedForm } from "@/lib/types/dedicated-form-edit";
 
 type EditSubmissionClientProps = {
   submissionId: string;
   formId: string;
+  formVersionId: string;
   formName: string;
   initialStatus: SubmissionStatus;
   sections: FormSectionWithFields[];
@@ -40,6 +42,8 @@ type EditSubmissionClientProps = {
 export function EditSubmissionClient({
   submissionId,
   formId,
+  formVersionId,
+  formName,
   initialStatus,
   sections,
   values,
@@ -48,6 +52,8 @@ export function EditSubmissionClient({
 }: EditSubmissionClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
+
+  const useDedicatedForm = isAssemblyDedicatedForm(formName);
 
   const flatFields = sections.flatMap((s) =>
     s.fields.map((f) => ({
@@ -68,6 +74,29 @@ export function EditSubmissionClient({
         : [],
     })),
   );
+
+  const dedicatedFields = useMemo(
+    () =>
+      sections.flatMap((s) =>
+        s.fields.map((f) => ({
+          id: f.id!,
+          label: f.label,
+        })),
+      ),
+    [sections],
+  );
+
+  const initialValuesByLabel = useMemo(() => {
+    const labelByFieldId = new Map(
+      sections.flatMap((s) => s.fields.map((f) => [f.id!, f.label] as const)),
+    );
+    const byLabel: Record<string, string> = {};
+    for (const { fieldId, value } of values) {
+      const label = labelByFieldId.get(fieldId);
+      if (label) byLabel[label] = value;
+    }
+    return byLabel;
+  }, [sections, values]);
 
   async function handleSubmit(
     formValues: { fieldId: string; value: string | number | boolean | null }[],
@@ -90,7 +119,7 @@ export function EditSubmissionClient({
     <PageContent>
       <BackLink href={backHref}>Back</BackLink>
       <AppHeader description="Update submission values" />
-      <PageCard className="mx-auto max-w-5xl">
+      <PageCard className={useDedicatedForm ? "mx-auto max-w-[1400px]" : "mx-auto max-w-5xl"}>
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-3">
             <SubmissionStatusBadge status={initialStatus} />
@@ -122,13 +151,28 @@ export function EditSubmissionClient({
             </div>
           ) : null}
 
-          <DynamicFormRenderer
-            sections={sections}
-            defaultValues={submissionValuesToFormValues(flatFields, values)}
-            onSubmit={handleSubmit}
-            submitLabel="Save Changes"
-            onCancel={() => router.push(backHref)}
-          />
+          {useDedicatedForm ? (
+            <DedicatedFormRenderer
+              formId={formId}
+              formName={formName}
+              formVersionId={formVersionId}
+              fields={dedicatedFields}
+              mode="edit"
+              submissionId={submissionId}
+              initialStatus={initialStatus}
+              initialValuesByLabel={initialValuesByLabel}
+              backHref={backHref}
+              statusOverride={status}
+            />
+          ) : (
+            <DynamicFormRenderer
+              sections={sections}
+              defaultValues={submissionValuesToFormValues(flatFields, values)}
+              onSubmit={handleSubmit}
+              submitLabel="Save Changes"
+              onCancel={() => router.push(backHref)}
+            />
+          )}
         </div>
       </PageCard>
     </PageContent>

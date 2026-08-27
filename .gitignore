@@ -31,7 +31,8 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
-.env*
+.env
+.env.*
 !.env.example
 !**/.env.example
 
@@ -54,7 +55,13 @@ license.json
 *.sqlite
 *.sqlite-journal
 
+# runtime logs (local + client installs)
+**/logs/
+!**/logs/.gitkeep
+
+# client install / local runtime secrets & data
+**/auth-secret.txt
+apps/local/data/
+
 # lockfiles from pre-monorepo npm
 package-lock.json
-
-.env.example

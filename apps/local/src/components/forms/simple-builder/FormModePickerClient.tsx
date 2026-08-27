@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Settings2, Sparkles } from "lucide-react";
 import { BackLink, PageContent } from "@/components/layout/app-header";
 import { ButtonLink } from "@/components/ui/button-link";

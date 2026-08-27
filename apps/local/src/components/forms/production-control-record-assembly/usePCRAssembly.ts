@@ -1,12 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { createSubmissionAction } from "@/lib/actions/submission.actions";
+import { getProductionDayKey } from "@mes/shared";
+import { SubmissionStatus } from "@prisma/client";
+import { findSameProductionDaySubmissionAction } from "@/lib/actions/assembly-packet.actions";
+import {
+  createSubmissionAction,
+  updateSubmissionAction,
+} from "@/lib/actions/submission.actions";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
+import { notifyAssemblyPacketRefresh } from "@/lib/utils/assembly-packet-refresh";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import {
+  optionalNumberNonNegative as optionalNumber,
+  type FormFieldRef,
+} from "@/lib/utils/dedicated-form-helpers";
 import {
   ASSEMBLY_PROCESSES,
   DAY_SUMMARY_FIELD_LABELS,
@@ -16,6 +29,7 @@ import {
   FOURM_ITEMS,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
+  PCR_ASSEMBLY_FORM_NAME,
   PCR_ASSEMBLY_LEGACY_FIELD_LABELS,
   PART_FIELD_KEYS,
   PROCESS_FIELD_KEYS,
@@ -32,17 +46,6 @@ import {
   ASSEMBLY_PARTS_CATALOG,
 } from "@/lib/constants/assembly-parts-catalog";
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
-
-const preprocessOptionalNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return "";
-  const num = Number(val);
-  return Number.isNaN(num) ? "" : num;
-};
-
-const optionalNumber = z.preprocess(
-  preprocessOptionalNumber,
-  z.union([z.number().min(0, "Value cannot be negative"), z.literal("")]).optional(),
-);
 
 const yesNoOptional = z.enum(["Yes", "No", ""]).optional();
 const yesNoRequired = z.enum(["Yes", "No"], { error: "Please select Yes or No" });
@@ -121,28 +124,21 @@ export type ShiftProductionRowValues = PCRAssemblyFormValues["productionShifts"]
 export type DefectCategoryRowValues = PCRAssemblyFormValues["defectCategories"][number];
 export type PartRowValues = PCRAssemblyFormValues["parts"][number];
 
-export type FormFieldRef = {
-  id: string;
-  label: string;
-};
+export type { FormFieldRef };
 
 type UsePCRAssemblyProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
   shiftPrefill?: PCRAssemblyShiftPrefill | null;
-};
+} & DedicatedFormEditProps;
 
-function getTodayDateString(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+function getDefaultProductionDateString(): string {
+  return getProductionDayKey();
 }
 
 function toDatetimeLocal(dateStr: string, time: string, addDays = 0): string {
-  const base = dateStr || getTodayDateString();
+  const base = dateStr || getDefaultProductionDateString();
   const [y, m, d] = base.split("-").map(Number);
   const date = new Date(y!, m! - 1, d!);
   date.setDate(date.getDate() + addDays);
@@ -199,7 +195,7 @@ function emptyFourMShifts() {
 }
 
 function buildDefaultValues(productionDate?: string): PCRAssemblyFormValues {
-  const date = productionDate || getTodayDateString();
+  const date = productionDate || getDefaultProductionDateString();
   const shift1 = emptyShiftProduction();
   shift1.startTime = toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.shift1.start);
   shift1.endTime = toDatetimeLocal(date, SHIFT_DEFAULT_TIMES.shift1.end);
@@ -268,6 +264,140 @@ function draftStorageKey(formId: string) {
   return `pcr-assembly-draft-${formId}`;
 }
 
+function parseOptionalNumber(raw: string | undefined): number | "" {
+  if (raw === undefined || raw === "") return "";
+  const num = Number(raw);
+  return Number.isNaN(num) ? "" : num;
+}
+
+function parseYesNo(raw: string | undefined): YesNoValue {
+  if (raw === "Yes" || raw === "No") return raw;
+  return "";
+}
+
+/** Reverse of mapToSubmissionValues: label → form defaults. */
+export function hydratePCRAssemblyValues(
+  byLabel: Record<string, string>,
+): PCRAssemblyFormValues {
+  const defaults = buildDefaultValues();
+  const get = (label: string, fallbacks: string[] = []) => {
+    for (const candidate of [label, ...fallbacks]) {
+      if (byLabel[candidate] !== undefined) return byLabel[candidate];
+    }
+    return undefined;
+  };
+
+  const productionShifts = [0, 1].map((shiftIndex) => {
+    const process = ASSEMBLY_PROCESSES[shiftIndex]!;
+    const base = defaults.productionShifts[shiftIndex] ?? emptyShiftProduction();
+    const inspectorRaw =
+      get(getProcessFieldLabel(process, "productionInspector")) ?? "";
+    const [productionInspector = "", lineNurse = ""] = inspectorRaw
+      .split(" / ")
+      .map((part) => part.trim());
+
+    return {
+      ...base,
+      startTime: get(getProcessFieldLabel(process, "startTime")) || base.startTime,
+      endTime: get(getProcessFieldLabel(process, "endTime")) || base.endTime,
+      breakTimeMinutes: parseOptionalNumber(
+        get(getProcessFieldLabel(process, "breakTimeMinutes")),
+      ),
+      completedQuantity: parseOptionalNumber(
+        get(getProcessFieldLabel(process, "completedQuantity")),
+      ),
+      defectQuantity: parseOptionalNumber(
+        get(getProcessFieldLabel(process, "defectQuantity")),
+      ),
+      productionInspector,
+      lineNurse,
+      processWorkers: ASSEMBLY_PROCESSES.map(
+        (proc) => get(`${proc} — Shift ${shiftIndex + 1} Worker`) ?? "",
+      ),
+    };
+  });
+
+  const concessionsRaw = get(PCR_ASSEMBLY_FIELD_LABELS.descriptionOfConcessions);
+  const descriptionOfConcessions: "Yes" | "No" =
+    concessionsRaw === "Yes" || concessionsRaw === "No"
+      ? concessionsRaw
+      : defaults.descriptionOfConcessions;
+
+  return {
+    ...defaults,
+    moNo: get(PCR_ASSEMBLY_FIELD_LABELS.moNo) ?? defaults.moNo,
+    creationDate: get(PCR_ASSEMBLY_FIELD_LABELS.creationDate) || defaults.creationDate,
+    productionDate:
+      get(PCR_ASSEMBLY_FIELD_LABELS.productionDate) || defaults.productionDate,
+    productionInstruction:
+      get(PCR_ASSEMBLY_FIELD_LABELS.productionInstruction) ??
+      defaults.productionInstruction,
+    productionPlanQuantity: parseOptionalNumber(
+      get(PCR_ASSEMBLY_FIELD_LABELS.productionPlanQuantity),
+    ),
+    partName: get(PCR_ASSEMBLY_FIELD_LABELS.partName) ?? defaults.partName,
+    partNumber: get(PCR_ASSEMBLY_FIELD_LABELS.partNumber) ?? defaults.partNumber,
+    productionShifts,
+    daySummary: {
+      startTimeDay:
+        get(DAY_SUMMARY_FIELD_LABELS.startTimeDay) || defaults.daySummary.startTimeDay,
+      endTimeDay:
+        get(DAY_SUMMARY_FIELD_LABELS.endTimeDay) || defaults.daySummary.endTimeDay,
+    },
+    defectCategories: DEFECT_CATEGORIES.map((category) => ({
+      shift1: parseOptionalNumber(get(getDefectCategoryFieldLabel(category, 1))),
+      shift2: parseOptionalNumber(get(getDefectCategoryFieldLabel(category, 2))),
+    })),
+    defectCategoryLabels: defaults.defectCategoryLabels,
+    defectCategoryResponsible: defaults.defectCategoryResponsible,
+    parts: Array.from({ length: PARTS_COUNT }, (_, index) => {
+      const partIndex = index + 1;
+      const base = defaults.parts[index] ?? emptyPart();
+      const row = { ...base };
+      for (const key of PART_FIELD_KEYS) {
+        const raw = get(getPartFieldLabel(partIndex, key));
+        if (raw === undefined) continue;
+        if (key === "quantity" || key === "lossQuantity") {
+          row[key] = parseOptionalNumber(raw);
+        } else {
+          row[key] = raw;
+        }
+      }
+      return row;
+    }),
+    fourM: {
+      Man: {
+        shift1: parseYesNo(get(getFourMFieldLabel("Man", 1))),
+        shift2: parseYesNo(get(getFourMFieldLabel("Man", 2))),
+      },
+      Machine: {
+        shift1: parseYesNo(get(getFourMFieldLabel("Machine", 1))),
+        shift2: parseYesNo(get(getFourMFieldLabel("Machine", 2))),
+      },
+      Method: {
+        shift1: parseYesNo(get(getFourMFieldLabel("Method", 1))),
+        shift2: parseYesNo(get(getFourMFieldLabel("Method", 2))),
+      },
+      Material: {
+        shift1: parseYesNo(get(getFourMFieldLabel("Material", 1))),
+        shift2: parseYesNo(get(getFourMFieldLabel("Material", 2))),
+      },
+    },
+    descriptionOfConcessions,
+    concessionDetails:
+      get(PCR_ASSEMBLY_FIELD_LABELS.concessionDetails) ?? defaults.concessionDetails,
+    firstArticleContent:
+      get(PCR_ASSEMBLY_FIELD_LABELS.firstArticleContent, [
+        PCR_ASSEMBLY_LEGACY_FIELD_LABELS.firstArticleContent,
+      ]) ?? defaults.firstArticleContent,
+    signOffRemarks:
+      get(PCR_ASSEMBLY_FIELD_LABELS.signOffRemarks) ?? defaults.signOffRemarks,
+    confirmedBy: get(PCR_ASSEMBLY_FIELD_LABELS.confirmedBy) ?? defaults.confirmedBy,
+    approvedBy: get(PCR_ASSEMBLY_FIELD_LABELS.approvedBy) ?? defaults.approvedBy,
+    issuedBy: get(PCR_ASSEMBLY_FIELD_LABELS.issuedBy) ?? defaults.issuedBy,
+  };
+}
+
 function toNumber(value: number | string | "" | undefined): number {
   if (value === "" || value === undefined) return 0;
   const num = Number(value);
@@ -283,9 +413,25 @@ export function usePCRAssembly({
   formVersionId,
   fields,
   shiftPrefill,
+  mode = "create",
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
 }: UsePCRAssemblyProps) {
+  const router = useRouter();
+  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isHydratedMode = isEditMode || isViewMode;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
+  const [duplicateSubmissionId, setDuplicateSubmissionId] = useState<string | null>(
+    null,
+  );
+  const skipDuplicateCheckRef = useRef(false);
+  const pendingCreateValuesRef = useRef<PCRAssemblyFormValues | null>(null);
   const prefillAppliedRef = useRef(false);
 
   const fieldIdByLabel = useMemo(
@@ -293,9 +439,17 @@ export function usePCRAssembly({
     [fields],
   );
 
+  const initialDefaults = useMemo(
+    () =>
+      isHydratedMode
+        ? hydratePCRAssemblyValues(initialValuesByLabel ?? {})
+        : buildDefaultValues(),
+    [isHydratedMode, initialValuesByLabel],
+  );
+
   const form = useForm<PCRAssemblyFormValues>({
     resolver: zodResolver(pcrAssemblySchema) as Resolver<PCRAssemblyFormValues>,
-    defaultValues: buildDefaultValues(),
+    defaultValues: initialDefaults,
   });
 
   const watched = useWatch({ control: form.control });
@@ -537,9 +691,8 @@ export function usePCRAssembly({
     }
   }, [form, formId]);
 
-  const handleSubmit = form.handleSubmit(async (values) => {
-    setIsSubmitting(true);
-    try {
+  const createSubmission = useCallback(
+    async (values: PCRAssemblyFormValues) => {
       const submissionValues = mapToSubmissionValues(values);
       const result = await createSubmissionAction({
         formVersionId,
@@ -553,14 +706,89 @@ export function usePCRAssembly({
 
       localStorage.removeItem(draftStorageKey(formId));
       markFormSubmittedInSession(formId);
+      notifyAssemblyPacketRefresh();
+      pendingCreateValuesRef.current = null;
+      skipDuplicateCheckRef.current = false;
       setIsSuccess(true);
-      toast.success("Production Control Record (Assembly) submitted successfully");
+      toast.success(`${PCR_ASSEMBLY_FORM_NAME} submitted successfully`);
+    },
+    [formId, formVersionId, mapToSubmissionValues],
+  );
+
+  const handleSubmit = form.handleSubmit(async (values) => {
+    if (isViewMode) return;
+    setIsSubmitting(true);
+    try {
+      const submissionValues = mapToSubmissionValues(values);
+
+      if (isEditMode) {
+        if (!submissionId) {
+          toast.error("Missing submission id");
+          return;
+        }
+        const status =
+          (statusOverride as SubmissionStatus | undefined) ??
+          (initialStatus as SubmissionStatus | undefined) ??
+          SubmissionStatus.PENDING;
+        const result = await updateSubmissionAction(submissionId, formId, {
+          status,
+          values: submissionValues,
+        });
+
+        if (!result.success) {
+          toast.error(result.error ?? "Update failed");
+          return;
+        }
+
+        toast.success("Record updated");
+        router.push(backHref ?? `/records/${submissionId}`);
+        return;
+      }
+
+      if (!skipDuplicateCheckRef.current) {
+        const productionDayKey = values.productionDate.trim().slice(0, 10);
+        const dupCheck = await findSameProductionDaySubmissionAction({
+          formId,
+          productionDayKey,
+        });
+        if (!dupCheck.success) {
+          toast.warning(
+            dupCheck.error ??
+              "Unable to check for an existing record for this day. Please try again.",
+          );
+          return;
+        }
+        if (dupCheck.data) {
+          pendingCreateValuesRef.current = values;
+          setDuplicateSubmissionId(dupCheck.data.id);
+          setDuplicateDialogOpen(true);
+          return;
+        }
+      }
+      skipDuplicateCheckRef.current = false;
+
+      await createSubmission(values);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Submission failed");
     } finally {
       setIsSubmitting(false);
     }
   });
+
+  const confirmSubmitAnother = useCallback(async () => {
+    const values = pendingCreateValuesRef.current ?? form.getValues();
+    skipDuplicateCheckRef.current = true;
+    setDuplicateDialogOpen(false);
+    setIsSubmitting(true);
+    try {
+      await createSubmission(values);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Submission failed");
+    } finally {
+      skipDuplicateCheckRef.current = false;
+      setIsSubmitting(false);
+    }
+  }, [createSubmission, form]);
 
   const resetForAnother = useCallback(() => {
     form.reset(buildDefaultValues());
@@ -569,6 +797,7 @@ export function usePCRAssembly({
   }, [form]);
 
   useEffect(() => {
+    if (isHydratedMode) return;
     const defaults = buildDefaultValues();
     try {
       const saved = localStorage.getItem(draftStorageKey(formId));
@@ -670,9 +899,10 @@ export function usePCRAssembly({
       form.reset(applyShiftPrefill(defaults, shiftPrefill));
       prefillAppliedRef.current = true;
     }
-  }, [form, formId, shiftPrefill]);
+  }, [form, formId, shiftPrefill, isHydratedMode]);
 
   useEffect(() => {
+    if (isHydratedMode) return;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const subscription = form.watch(() => {
       if (timeout) clearTimeout(timeout);
@@ -689,7 +919,7 @@ export function usePCRAssembly({
       subscription.unsubscribe();
       if (timeout) clearTimeout(timeout);
     };
-  }, [form, formId]);
+  }, [form, formId, isHydratedMode]);
 
   return {
     form,
@@ -697,11 +927,17 @@ export function usePCRAssembly({
     displayNumber,
     defectCategoryTotals,
     showConcessionDetails,
-    hasShiftPrefill: Boolean(shiftPrefill),
+    hasShiftPrefill: Boolean(shiftPrefill) && !isHydratedMode,
     isSubmitting,
     isSuccess,
+    isEditMode,
+    isViewMode,
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
+    duplicateDialogOpen,
+    setDuplicateDialogOpen,
+    duplicateSubmissionId,
+    confirmSubmitAnother,
   };
 }

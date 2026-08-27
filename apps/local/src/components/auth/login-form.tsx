@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Paperclip } from "lucide-react";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth.schema";
 import { logLoginAction } from "@/lib/actions/auth.actions";
+import { safeCallbackUrl } from "@/lib/utils/safe-callback-url";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,7 @@ import {
 
 export function LoginForm() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/dashboard";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -53,7 +54,7 @@ export function LoginForm() {
     // transition. Awaiting a server action here previously surfaced as
     // "An unexpected response was received from the server" when it raced
     // against the page navigating away mid-request.
-    logLoginAction().catch(() => {});
+    logLoginAction().catch((err) => console.warn("[login-audit]", err));
 
     // signIn() can resolve before the session cookie it sets is actually
     // visible to a subsequent request — navigating immediately risks
@@ -76,7 +77,7 @@ export function LoginForm() {
   }
 
   return (
-    <div className="relative w-full max-w-sm">
+    <div className="relative w-full">
       <div className="papyrus-tape" aria-hidden />
       <div className="papyrus-paper-lifted relative rounded-sm p-8">
         <div

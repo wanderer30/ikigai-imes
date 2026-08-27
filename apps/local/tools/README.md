@@ -189,6 +189,13 @@ every future launch goes straight to starting the server.
 | `read-intended-expiry.cjs` | Helper: recalls the expiry recorded in step 1 |
 | `launcher.js` | Source for `launcher.exe` (packaged by `build-exe.ts`) |
 
+## Client support logs
+
+Each client package writes operational logs under `logs/` next to `launcher.exe`
+(`app.log`, `error.log`, `launcher.log`). When diagnosing a field issue, ask the
+client (or collect remotely) for that entire `logs/` folder plus the approximate
+time of the failure. See [`../LOGGING.md`](../LOGGING.md) for format and env overrides.
+
 ## What this does and doesn't protect against
 
 This raises real friction against casual copying: no readable source ships,

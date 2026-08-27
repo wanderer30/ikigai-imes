@@ -2,10 +2,12 @@
 
 import {
   HOT_MELT_OPTIONS,
+  MANAGEMENT_BOARD_FORM_NAME,
   SHIFT_1_SLOTS,
   SHIFT_2_SLOTS,
 } from "@/lib/constants/management-board";
 import { cn } from "@/lib/utils";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
 import {
   differenceClass,
   slotFieldPath,
@@ -14,6 +16,7 @@ import {
   type SlotIndex,
   type SlotRowValues,
 } from "@/components/forms/management-board/useManagementBoard";
+import { DuplicateSubmissionDialog } from "@/components/forms/DuplicateSubmissionDialog";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { WorkerNameMultiSelect } from "@/components/forms/WorkerNameMultiSelect";
 import { Button } from "@/components/ui/button";
@@ -25,7 +28,7 @@ type ManagementBoardFormProps = {
   formVersionId: string;
   fields: FormFieldRef[];
   workerNames?: string[];
-};
+} & DedicatedFormEditProps;
 
 type ShiftKey = "shift1Slots" | "shift2Slots";
 
@@ -215,6 +218,12 @@ export function ManagementBoardForm({
   formVersionId,
   fields,
   workerNames = [],
+  mode,
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
 }: ManagementBoardFormProps) {
   const {
     form,
@@ -223,10 +232,26 @@ export function ManagementBoardForm({
     grandTotals,
     isSubmitting,
     isSuccess,
+    isEditMode,
+    isViewMode,
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
-  } = useManagementBoard({ formId, formVersionId, fields });
+    duplicateDialogOpen,
+    setDuplicateDialogOpen,
+    duplicateSubmissionId,
+    confirmSubmitAnother,
+  } = useManagementBoard({
+    formId,
+    formVersionId,
+    fields,
+    mode,
+    submissionId,
+    initialStatus,
+    initialValuesByLabel,
+    backHref,
+    statusOverride,
+  });
 
   const {
     register,
@@ -237,7 +262,7 @@ export function ManagementBoardForm({
 
   const approvedBy = watch("approvedBy");
 
-  if (isSuccess) {
+  if (isSuccess && !isViewMode) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
         <CheckCircle2 className="h-16 w-16 text-primary" />
@@ -260,21 +285,40 @@ export function ManagementBoardForm({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
+      {!isEditMode && !isViewMode ? (
+        <DuplicateSubmissionDialog
+          open={duplicateDialogOpen}
+          onOpenChange={setDuplicateDialogOpen}
+          existingSubmissionId={duplicateSubmissionId}
+          formLabel={MANAGEMENT_BOARD_FORM_NAME}
+          onSubmitAnother={confirmSubmitAnother}
+        />
+      ) : null}
       <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           Production Management Board
         </h1>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={handleSaveDraft}>
-            Save Draft
-          </Button>
+          {!isEditMode && !isViewMode ? (
+            <Button type="button" variant="outline" onClick={handleSaveDraft}>
+              Save Draft
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" />
             Print
           </Button>
-          <Button type="submit" form="management-board-form" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit"}
-          </Button>
+          {!isViewMode ? (
+            <Button type="submit" form="management-board-form" disabled={isSubmitting}>
+              {isSubmitting
+                ? isEditMode
+                  ? "Saving..."
+                  : "Submitting..."
+                : isEditMode
+                  ? "Save Changes"
+                  : "Submit"}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -287,6 +331,10 @@ export function ManagementBoardForm({
             "papyrus-paper",
           )}
         >
+          <fieldset
+            disabled={isViewMode}
+            className="min-w-0 border-0 p-0 disabled:opacity-100"
+          >
           <h2 className="mb-4 text-center text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
             Production Management Board
           </h2>
@@ -471,6 +519,7 @@ export function ManagementBoardForm({
               </tr>
             </tbody>
           </table>
+          </fieldset>
         </form>
       </div>
     </div>

@@ -8,7 +8,7 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { SubmissionStatus, UserRole } from "@prisma/client";
+import { UserRole } from "@prisma/client";
 import { ClipboardList, Eye, Pencil } from "lucide-react";
 import { canEditSubmission } from "@/lib/submission-access";
 import type { SubmissionListRow } from "@/lib/services/submission.service";

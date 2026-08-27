@@ -1,7 +1,7 @@
 "use client";
 
 import { FieldType } from "@prisma/client";
-import { ChevronDown, ChevronRight, ChevronUp, Plus, Settings2, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { fieldTypeLabels } from "@/lib/constants";
 import { cn } from "@/lib/utils";

@@ -8,27 +8,16 @@ import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
+  optionalNumberNonNegative as optionalNumber,
+  preprocessRequiredNumber,
+  type FormFieldRef,
+} from "@/lib/utils/dedicated-form-helpers";
+import {
   DEFECT_LABELS,
   DEFAULT_PERIOD_HEADERS,
   MOLDING_FIELD_LABELS,
+  MOLDING_TALLY_SHEET_NAME,
 } from "@/lib/constants/molding-tally-sheet";
-
-const preprocessOptionalNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return "";
-  const num = Number(val);
-  return Number.isNaN(num) ? "" : num;
-};
-
-const preprocessRequiredNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return undefined;
-  const num = Number(val);
-  return Number.isNaN(num) ? undefined : num;
-};
-
-const optionalNumber = z.preprocess(
-  preprocessOptionalNumber,
-  z.union([z.number().min(0, "Value cannot be negative"), z.literal("")]).optional(),
-);
 
 const requiredNumber = z.preprocess(
   preprocessRequiredNumber,
@@ -67,10 +56,7 @@ const moldingTallySheetSchema = z.object({
 
 export type MoldingTallySheetFormValues = z.infer<typeof moldingTallySheetSchema>;
 
-export type FormFieldRef = {
-  id: string;
-  label: string;
-};
+export type { FormFieldRef };
 
 type UseMoldingTallySheetProps = {
   formId: string;
@@ -289,7 +275,7 @@ export function useMoldingTallySheet({
       localStorage.removeItem(draftStorageKey(formId));
       markFormSubmittedInSession(formId);
       setIsSuccess(true);
-      toast.success("Molding Tally Sheet submitted successfully");
+      toast.success(`${MOLDING_TALLY_SHEET_NAME} submitted successfully`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Submission failed");
     } finally {

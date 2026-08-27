@@ -49,8 +49,8 @@ async function main() {
   });
 
   console.log("Seed completed.");
-  console.log("  Admin: admin / admin123");
-  console.log("  User:  user / user123");
+  console.log("  Default accounts ensured (admin, user).");
+  console.log("  Change default passwords immediately after first login.");
 }
 
 main()

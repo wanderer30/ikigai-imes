@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   // Vercel demo — do not use standalone (that is for the local .exe package)
   productionBrowserSourceMaps: false,
   outputFileTracingRoot: path.join(__dirname, "../.."),
-  transpilePackages: ["@mes/shared", "@mes/store", "@mes/ui"],
+  transpilePackages: ["@mes/shared", "@mes/store"],
   experimental: {
     webpackMemoryOptimizations: true,
     cpus: Number(process.env.NEXT_BUILD_WORKERS) || 2,

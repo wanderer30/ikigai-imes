@@ -2,10 +2,13 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { AuditAction } from "@/lib/constants/audit-actions";
 import { getActionsForCategory } from "@/lib/constants/audit-actions";
+import { createLogger } from "@/lib/logger";
 import {
   auditLogFiltersSchema,
   type AuditLogFiltersInput,
 } from "@/lib/validation/audit.schema";
+
+const log = createLogger("audit");
 
 export type AuditLogRow = {
   id: string;
@@ -49,7 +52,12 @@ export async function logEvent(params: LogEventParams): Promise<void> {
       },
     });
   } catch (error) {
-    console.error("[AuditLog] Failed to write log:", error);
+    log.error("Failed to write audit log", {
+      action: params.action,
+      entityType: params.entityType,
+      entityId: params.entityId,
+      err: error instanceof Error ? error : { message: String(error) },
+    });
   }
 }
 

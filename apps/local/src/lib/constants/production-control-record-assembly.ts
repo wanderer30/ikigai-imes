@@ -73,9 +73,6 @@ export const DEFECT_CATEGORY_DEFAULT_RESPONSIBLE: Record<
   "Others 7": "Production Assembly",
 };
 
-/** @deprecated Use DEFECT_CATEGORY_DEFAULT_RESPONSIBLE */
-export const DEFECT_CATEGORY_RESPONSIBLE = DEFECT_CATEGORY_DEFAULT_RESPONSIBLE;
-
 export function isCustomDefectCategoryLabel(label: (typeof DEFECT_CATEGORIES)[number]): boolean {
   return label.startsWith("Others ");
 }

@@ -6,9 +6,12 @@
  * Runs an isolated build in a temp directory (a fresh copy of the repo,
  * excluding node_modules/.next/.git) so that:
  *   - the SQLite Prisma client generated here never touches your dev
- *     node_modules (which stays MySQL-generated for `npm run dev`)
+ *     node_modules (which stays MySQL-generated for `pnpm dev`)
  *   - the final output only contains compiled JS, never .ts files
  *
+ * Workspace packages (@mes/shared, @mes/store) are copied into
+ * vendor/ and rewritten to file: deps so the isolated copy can `npm install`
+ * without a package-lock.json or the monorepo pnpm workspace.
  * Usage:
  *   npx tsx tools/build-exe.ts --client "Acme Manufacturing" [--expires 2027-07-07] [--drive D]
  *
@@ -59,6 +62,8 @@ function parseArgs(argv: string[]): Record<string, string> {
 }
 
 const root = path.resolve(__dirname, "..");
+/** Monorepo root (apps/local → apps → repo). Needed to vendor @mes/* packages. */
+const repoRoot = path.resolve(root, "../..");
 const args = parseArgs(process.argv.slice(2));
 const { client, expires, drive } = args;
 
@@ -110,6 +115,11 @@ const EXCLUDE = new Set([
   "dist-client",
   "client packages",
   "licensing",
+  // Dev MySQL URLs — package build uses a temporary SQLite file instead.
+  ".env",
+  ".env.local",
+  ".env.development",
+  ".env.development.local",
 ]);
 
 cpSync(root, srcCopyDir, {
@@ -121,8 +131,60 @@ cpSync(root, srcCopyDir, {
   },
 });
 
+// This app lives in a pnpm workspace (@mes/shared, @mes/store). The
+// isolated copy is not a workspace, so rewrite those deps to local folders
+// and use a normal install (there is no package-lock.json — only pnpm-lock
+// at the monorepo root).
+console.log("Vendoring workspace packages into the isolated copy...");
+const vendorDir = path.join(srcCopyDir, "vendor");
+mkdirSync(vendorDir, { recursive: true });
+for (const name of ["shared", "store"] as const) {
+  const from = path.join(repoRoot, "packages", name);
+  if (!existsSync(from)) {
+    throw new Error(`Missing workspace package: ${from}`);
+  }
+  cpSync(from, path.join(vendorDir, name), {
+    recursive: true,
+    filter: (source) => {
+      const base = path.basename(source);
+      return base !== "node_modules" && base !== ".turbo" && base !== "dist";
+    },
+  });
+}
+
+const storePkgPath = path.join(vendorDir, "store", "package.json");
+const storePkg = JSON.parse(readFileSync(storePkgPath, "utf8")) as {
+  dependencies?: Record<string, string>;
+};
+if (storePkg.dependencies?.["@mes/shared"] === "workspace:*") {
+  storePkg.dependencies["@mes/shared"] = "file:../shared";
+  writeFileSync(storePkgPath, `${JSON.stringify(storePkg, null, 2)}\n`);
+}
+
+const localPkgPath = path.join(srcCopyDir, "package.json");
+const localPkg = JSON.parse(readFileSync(localPkgPath, "utf8")) as {
+  dependencies?: Record<string, string>;
+};
+localPkg.dependencies = {
+  ...localPkg.dependencies,
+  "@mes/shared": "file:./vendor/shared",
+  "@mes/store": "file:./vendor/store",
+};
+writeFileSync(localPkgPath, `${JSON.stringify(localPkg, null, 2)}\n`);
+
+// Vendored workspace packages are TypeScript sources for Next transpile only —
+// don't typecheck them as part of this app (they're owned by packages/*).
+const tsconfigPath = path.join(srcCopyDir, "tsconfig.json");
+const tsconfig = JSON.parse(readFileSync(tsconfigPath, "utf8")) as {
+  exclude?: string[];
+};
+tsconfig.exclude = Array.from(
+  new Set([...(tsconfig.exclude ?? []), "node_modules", "vendor"])
+);
+writeFileSync(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
+
 console.log("Installing dependencies in the isolated copy...");
-execSync("npm ci", { cwd: srcCopyDir, stdio: "inherit" });
+execSync("npm install", { cwd: srcCopyDir, stdio: "inherit" });
 
 console.log("Generating SQLite Prisma client (overrides MySQL client in this copy only)...");
 execSync("npx prisma generate --schema prisma-sqlite/schema.prisma", {
@@ -137,29 +199,78 @@ execSync("npx prisma generate --schema prisma-sqlite/schema.prisma", {
 console.log("Type-checking...");
 execSync("npx tsc --noEmit", { cwd: srcCopyDir, stdio: "inherit" });
 
+// Prisma client is SQLite for the package; create a throwaway DB so Next
+// prerender can query without picking up a MySQL DATABASE_URL from the host.
+const buildSqliteUrl = "file:./data/build.sqlite";
+mkdirSync(path.join(srcCopyDir, "data"), { recursive: true });
+const sqliteBuildEnv = {
+  ...process.env,
+  DATABASE_URL: buildSqliteUrl,
+  // Auth.js may read this at build time; runtime launcher sets its own env.
+  AUTH_SECRET:
+    process.env.AUTH_SECRET ?? "mes-digital-forms-build-placeholder-secret",
+};
+
+console.log("Applying SQLite migrations for the build-time database...");
+execSync("npx prisma migrate deploy --schema prisma-sqlite/schema.prisma", {
+  cwd: srcCopyDir,
+  stdio: "inherit",
+  env: sqliteBuildEnv,
+});
+
 console.log("Building Next.js production app...");
 execSync("npx next build", {
   cwd: srcCopyDir,
   stdio: "inherit",
   env: {
-    ...process.env,
+    ...sqliteBuildEnv,
     // Cap Node's heap so an OOM surfaces as a catchable error instead of
     // exhausting system memory and freezing/crashing the host.
     NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=6144`.trim(),
   },
 });
 
-console.log("Compiling seed script to plain CommonJS...");
+console.log("Compiling seed scripts to plain CommonJS...");
 const seedOutDir = path.join(srcCopyDir, ".next", "standalone", "prisma-seed-build");
 mkdirSync(seedOutDir, { recursive: true });
-await esbuild.build({
-  entryPoints: [path.join(srcCopyDir, "prisma", "seed.ts")],
-  bundle: true,
-  platform: "node",
-  format: "cjs",
-  packages: "external",
-  outfile: path.join(seedOutDir, "seed.cjs"),
-});
+
+/** Base users/roles + Assembly paper forms (visible Fill Forms department). */
+const SEED_SCRIPTS = [
+  { entry: path.join(srcCopyDir, "prisma", "seed.ts"), out: "seed.cjs" },
+  {
+    entry: path.join(srcCopyDir, "prisma", "seeds", "management-board.ts"),
+    out: "seed-management-board.cjs",
+  },
+  {
+    entry: path.join(
+      srcCopyDir,
+      "prisma",
+      "seeds",
+      "production-daily-defect-loss-report.ts",
+    ),
+    out: "seed-defect-loss.cjs",
+  },
+  {
+    entry: path.join(
+      srcCopyDir,
+      "prisma",
+      "seeds",
+      "production-control-record-assembly.ts",
+    ),
+    out: "seed-pcr-assembly.cjs",
+  },
+] as const;
+
+for (const script of SEED_SCRIPTS) {
+  await esbuild.build({
+    entryPoints: [script.entry],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    packages: "external",
+    outfile: path.join(seedOutDir, script.out),
+  });
+}
 
 console.log("Assembling app/ output (compiled files only, no source)...");
 rmSync(outDir, { recursive: true, force: true });
@@ -184,19 +295,44 @@ cpSync(path.join(srcCopyDir, "prisma-sqlite", "schema.prisma"), path.join(prisma
 cpSync(path.join(srcCopyDir, "prisma-sqlite", "migrations"), path.join(prismaOutDir, "migrations"), {
   recursive: true,
 });
-cpSync(path.join(seedOutDir, "seed.cjs"), path.join(prismaOutDir, "seed.cjs"));
+for (const script of SEED_SCRIPTS) {
+  cpSync(path.join(seedOutDir, script.out), path.join(prismaOutDir, script.out));
+}
 
-// Prisma CLI is needed at runtime to run `migrate deploy`.
-cpSync(
-  path.join(srcCopyDir, "node_modules", "prisma"),
-  path.join(appDir, "node_modules", "prisma"),
-  { recursive: true }
+// Standalone's package.json may still list file:./vendor/@mes/* from the
+// isolated build. Those are already compiled into Next chunks — leave them
+// in the package and Windows copy fails on broken junctions. Strip them
+// before installing the Prisma CLI.
+const appPkgPath = path.join(appDir, "package.json");
+if (existsSync(appPkgPath)) {
+  const appPkg = JSON.parse(readFileSync(appPkgPath, "utf8")) as {
+    dependencies?: Record<string, string>;
+    scripts?: Record<string, string>;
+  };
+  for (const name of ["@mes/shared", "@mes/store"]) {
+    delete appPkg.dependencies?.[name];
+  }
+  if (appPkg.scripts?.postinstall) delete appPkg.scripts.postinstall;
+  writeFileSync(appPkgPath, `${JSON.stringify(appPkg, null, 2)}\n`);
+}
+rmSync(path.join(appDir, "vendor"), { recursive: true, force: true });
+rmSync(path.join(appDir, "node_modules", "@mes"), { recursive: true, force: true });
+
+// Prisma CLI is needed at runtime for `migrate deploy`. Copying only
+// node_modules/prisma + @prisma is incomplete (missing deps like `effect`).
+// Install a full Prisma CLI tree into the standalone app folder instead.
+console.log("Installing Prisma CLI (with dependencies) into app/...");
+const prismaPkg = JSON.parse(
+  readFileSync(path.join(srcCopyDir, "node_modules", "prisma", "package.json"), "utf8")
+) as { version: string };
+execSync(
+  `npm install prisma@${prismaPkg.version} --omit=dev --no-audit --no-fund`,
+  { cwd: appDir, stdio: "inherit" }
 );
-cpSync(
-  path.join(srcCopyDir, "node_modules", "@prisma"),
-  path.join(appDir, "node_modules", "@prisma"),
-  { recursive: true }
-);
+
+// npm may recreate empty vendor links — drop them again so USB/Wi‑Fi copy works.
+rmSync(path.join(appDir, "vendor"), { recursive: true, force: true });
+rmSync(path.join(appDir, "node_modules", "@mes"), { recursive: true, force: true });
 
 console.log("Downloading portable Node.js runtime...");
 const nodeRuntimeDir = path.join(outDir, "node-runtime");
@@ -270,9 +406,25 @@ writeFileSync(
     "app and opens it in your browser automatically. Keep the console window open",
     "while using the app; closing it stops the app.",
     "",
+    "Tablets / phones on the same Wi-Fi:",
+    "  Easiest: on the PC browser, scan the QR code on the login screen (or",
+    "  click the QR icon in the top bar after signing in). You can also use the",
+    "  address printed in the launcher console (http://192.168.x.x:3000).",
+    "  The tablet must be on the same Wi-Fi / network as this PC, and",
+    "  launcher.exe must stay open. If Windows Firewall asks to allow access",
+    "  the first time, choose Allow.",
+    "",
     "This app only runs on the machine it was licensed for. Moving these files to",
     "another computer will make the app refuse to start — contact your vendor for",
     "a new license if you're migrating to new hardware.",
+    "",
+    "Support / troubleshooting:",
+    "  If something goes wrong, send your vendor the entire \"logs\" folder next",
+    "  to launcher.exe. It contains:",
+    "    logs\\app.log       — application events",
+    "    logs\\error.log     — warnings and errors only",
+    "    logs\\launcher.log  — startup, migrate, seed, license",
+    "  Include the approximate time of the problem when you contact support.",
     "",
   ].join("\n")
 );

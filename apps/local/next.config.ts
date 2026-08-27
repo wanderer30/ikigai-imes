@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   productionBrowserSourceMaps: false,
-  transpilePackages: ["@mes/shared", "@mes/store", "@mes/ui"],
+  transpilePackages: ["@mes/shared", "@mes/store"],
   experimental: {
     webpackMemoryOptimizations: true,
     // Cap build worker parallelism — default scales to CPU count, which on

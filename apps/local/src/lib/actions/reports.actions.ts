@@ -1,5 +1,6 @@
 "use server";
 
+import { actionFailure, actionOk } from "@/lib/actions/action-result";
 import { requireAdmin } from "@/lib/session";
 import {
   formActivityToCsv,
@@ -40,31 +41,33 @@ export async function generateReportAction(
     status?: string;
   },
 ) {
-  await requireAdmin();
   try {
+    await requireAdmin();
     const parsed = parseFilters(filters);
 
     switch (reportType) {
       case "submissions-summary": {
         const data = await getSubmissionsSummary(parsed);
-        return { success: true as const, data };
+        return actionOk(data);
       }
       case "form-activity": {
         const data = await getFormActivityReport(parsed);
-        return { success: true as const, data };
+        return actionOk(data);
       }
       case "user-activity": {
         const data = await getUserActivityReport(parsed);
-        return { success: true as const, data };
+        return actionOk(data);
       }
       default:
         return { success: false as const, error: "Unknown report type" };
     }
   } catch (error) {
-    return {
-      success: false as const,
-      error: error instanceof Error ? error.message : "Failed to generate report",
-    };
+    return actionFailure(error, {
+      module: "reports.actions",
+      operation: "generateReport",
+      fallback: "Failed to generate report",
+      context: { reportType },
+    });
   }
 }
 
@@ -78,8 +81,8 @@ export async function exportReportCsvAction(
     status?: string;
   },
 ) {
-  await requireAdmin();
   try {
+    await requireAdmin();
     const parsed = parseFilters(filters);
     let csv = "";
 
@@ -97,11 +100,13 @@ export async function exportReportCsvAction(
         return { success: false as const, error: "Unknown report type" };
     }
 
-    return { success: true as const, data: csv };
+    return actionOk(csv);
   } catch (error) {
-    return {
-      success: false as const,
-      error: error instanceof Error ? error.message : "Failed to export report",
-    };
+    return actionFailure(error, {
+      module: "reports.actions",
+      operation: "exportReportCsv",
+      fallback: "Failed to export report",
+      context: { reportType },
+    });
   }
 }

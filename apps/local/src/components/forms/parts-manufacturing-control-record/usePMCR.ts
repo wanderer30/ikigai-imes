@@ -8,6 +8,10 @@ import { toast } from "sonner";
 import { createSubmissionAction } from "@/lib/actions/submission.actions";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import {
+  optionalNumberNonNegative as optionalNumber,
+  type FormFieldRef,
+} from "@/lib/utils/dedicated-form-helpers";
+import {
   FOURM_ITEMS,
   MATERIAL_FIELD_KEYS,
   PMCR_FIELD_LABELS,
@@ -19,23 +23,6 @@ import {
   getMaterialFieldLabel,
   getShiftFieldLabel,
 } from "@/lib/constants/parts-manufacturing-control-record";
-
-const preprocessOptionalNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return "";
-  const num = Number(val);
-  return Number.isNaN(num) ? "" : num;
-};
-
-const preprocessRequiredNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return undefined;
-  const num = Number(val);
-  return Number.isNaN(num) ? undefined : num;
-};
-
-const optionalNumber = z.preprocess(
-  preprocessOptionalNumber,
-  z.union([z.number().min(0, "Value cannot be negative"), z.literal("")]).optional(),
-);
 
 const requiredDate = z.string().min(1, "Production Date is required");
 
@@ -102,10 +89,7 @@ const pmcrSchema = z.object({
 
 export type PMCRFormValues = z.infer<typeof pmcrSchema>;
 
-export type FormFieldRef = {
-  id: string;
-  label: string;
-};
+export type { FormFieldRef };
 
 type UsePMCRProps = {
   formId: string;

@@ -91,6 +91,8 @@ export async function seedDefaultPersonnelNamesIfEmpty() {
   });
 
   if (seedRows.length > 0) {
-    await db.personnelName.createMany({ data: seedRows, skipDuplicates: true });
+    // No skipDuplicates: SQLite Prisma client types reject it. Table is empty
+    // when we get here (count === 0), so plain createMany is enough.
+    await db.personnelName.createMany({ data: seedRows });
   }
 }

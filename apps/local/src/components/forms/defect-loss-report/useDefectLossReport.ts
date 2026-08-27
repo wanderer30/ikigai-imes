@@ -1,13 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { createSubmissionAction } from "@/lib/actions/submission.actions";
-import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
+import { getProductionDayKey } from "@mes/shared";
+import { SubmissionStatus } from "@prisma/client";
+import { findSameProductionDaySubmissionAction } from "@/lib/actions/assembly-packet.actions";
 import {
+  createSubmissionAction,
+  updateSubmissionAction,
+} from "@/lib/actions/submission.actions";
+import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
+import { notifyAssemblyPacketRefresh } from "@/lib/utils/assembly-packet-refresh";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import {
+  optionalNumberNonNegative as optionalNumber,
+  type FormFieldRef,
+} from "@/lib/utils/dedicated-form-helpers";
+import {
+  DEFECT_LOSS_REPORT_FORM_NAME,
   FG_ROWS,
   HEADER_FIELD_LABELS,
   IP_PARTS_DEFECT_CODES,
@@ -16,17 +30,6 @@ import {
   fgFieldLabel,
   ipFieldLabel,
 } from "@/lib/constants/defect-loss-report";
-
-const preprocessOptionalNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return "";
-  const num = Number(val);
-  return Number.isNaN(num) ? "" : num;
-};
-
-const optionalNumber = z.preprocess(
-  preprocessOptionalNumber,
-  z.union([z.number().min(0, "Value cannot be negative"), z.literal("")]).optional(),
-);
 
 const defectRowSchema = z.object({
   defectCodeName: z.string().optional(),
@@ -60,17 +63,14 @@ const defectLossReportSchema = z.object({
 export type DefectLossReportFormValues = z.infer<typeof defectLossReportSchema>;
 export type DefectRowValues = DefectLossReportFormValues["fgRows"][number];
 
-export type FormFieldRef = {
-  id: string;
-  label: string;
-};
+export type { FormFieldRef };
 
 type UseDefectLossReportProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
   prefillValues?: Record<string, string>;
-};
+} & DedicatedFormEditProps;
 
 function emptyDefectRow(): DefectRowValues {
   return {
@@ -82,12 +82,8 @@ function emptyDefectRow(): DefectRowValues {
   };
 }
 
-function getTodayDateString(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function getDefaultProductionDateString(): string {
+  return getProductionDayKey();
 }
 
 function buildDefaultIpRows(): DefectRowValues[] {
@@ -98,7 +94,7 @@ function buildDefaultIpRows(): DefectRowValues[] {
 }
 
 function buildDefaultValues(): DefectLossReportFormValues {
-  const today = getTodayDateString();
+  const today = getDefaultProductionDateString();
   return {
     controlNo: "",
     datePrepared: today,
@@ -191,16 +187,98 @@ function applyPrefillToDefaults(
   return next;
 }
 
+function parseOptionalNumber(raw: string | undefined): number | "" {
+  if (raw === undefined || raw === "") return "";
+  const num = Number(raw);
+  return Number.isNaN(num) ? "" : num;
+}
+
+/** Reverse of mapToSubmissionValues: label → form defaults. */
+export function hydrateDefectLossReportValues(
+  byLabel: Record<string, string>,
+): DefectLossReportFormValues {
+  const defaults = buildDefaultValues();
+  const get = (label: string, fallbacks: string[] = []) => {
+    for (const candidate of [label, ...fallbacks]) {
+      if (byLabel[candidate] !== undefined) return byLabel[candidate];
+    }
+    return undefined;
+  };
+
+  const hydrateRows = (
+    rowCount: number,
+    labelFn: typeof fgFieldLabel,
+    baseRows: DefectRowValues[],
+  ): DefectRowValues[] =>
+    Array.from({ length: rowCount }, (_, i) => {
+      const n = i + 1;
+      const base = baseRows[i] ?? emptyDefectRow();
+      return {
+        defectCodeName: get(labelFn(n, "defectCodeName")) ?? base.defectCodeName,
+        processName: get(labelFn(n, "processName")) ?? base.processName,
+        operatorInspector:
+          get(labelFn(n, "operatorInspector")) ?? base.operatorInspector,
+        defectQty: parseOptionalNumber(get(labelFn(n, "defectQty"))),
+        total: parseOptionalNumber(get(labelFn(n, "total"))),
+      };
+    });
+
+  return {
+    ...defaults,
+    controlNo: get(HEADER_FIELD_LABELS.controlNo, ["Contract No."]) ?? defaults.controlNo,
+    datePrepared: get(HEADER_FIELD_LABELS.datePrepared) || defaults.datePrepared,
+    partName: get(HEADER_FIELD_LABELS.partName) ?? defaults.partName,
+    model: get(HEADER_FIELD_LABELS.model) ?? defaults.model,
+    partNumber: get(HEADER_FIELD_LABELS.partNumber) ?? defaults.partNumber,
+    lineNo: get(HEADER_FIELD_LABELS.lineNo) ?? defaults.lineNo,
+    productionDate: get(HEADER_FIELD_LABELS.productionDate) || defaults.productionDate,
+    shift: get(HEADER_FIELD_LABELS.shift) ?? defaults.shift,
+    fgRows: hydrateRows(
+      FG_ROWS,
+      fgFieldLabel,
+      Array.from({ length: FG_ROWS }, () => emptyDefectRow()),
+    ),
+    ipRows: hydrateRows(IP_ROWS, ipFieldLabel, buildDefaultIpRows()),
+    fgOverallTotal: parseOptionalNumber(get(HEADER_FIELD_LABELS.fgOverallTotal)),
+    ipOverallTotal: parseOptionalNumber(get(HEADER_FIELD_LABELS.ipOverallTotal)),
+    preparedBy: get(HEADER_FIELD_LABELS.preparedBy) ?? defaults.preparedBy,
+    preparedByDate: get(HEADER_FIELD_LABELS.preparedByDate) ?? defaults.preparedByDate,
+    checkedBy: get(HEADER_FIELD_LABELS.checkedBy) ?? defaults.checkedBy,
+    checkedByDate: get(HEADER_FIELD_LABELS.checkedByDate) ?? defaults.checkedByDate,
+    reportReceivedBy:
+      get(HEADER_FIELD_LABELS.reportReceivedBy) ?? defaults.reportReceivedBy,
+    reportReceivedByDate:
+      get(HEADER_FIELD_LABELS.reportReceivedByDate) ?? defaults.reportReceivedByDate,
+  };
+}
+
 export function useDefectLossReport({
   formId,
   formVersionId,
   fields,
   prefillValues,
+  mode = "create",
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
 }: UseDefectLossReportProps) {
+  const router = useRouter();
+  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isHydratedMode = isEditMode || isViewMode;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
+  const [duplicateSubmissionId, setDuplicateSubmissionId] = useState<string | null>(
+    null,
+  );
+  const skipDuplicateCheckRef = useRef(false);
+  const pendingCreateValuesRef = useRef<DefectLossReportFormValues | null>(null);
   const [prefillApplied, setPrefillApplied] = useState(
-    () => Boolean(prefillValues && Object.keys(prefillValues).length > 0),
+    () =>
+      !isHydratedMode && Boolean(prefillValues && Object.keys(prefillValues).length > 0),
   );
   const prefillMounted = useRef(false);
 
@@ -210,12 +288,15 @@ export function useDefectLossReport({
   );
 
   const initialDefaults = useMemo(() => {
+    if (isHydratedMode) {
+      return hydrateDefectLossReportValues(initialValuesByLabel ?? {});
+    }
     const defaults = buildDefaultValues();
     if (prefillValues && Object.keys(prefillValues).length > 0) {
       return applyPrefillToDefaults(defaults, prefillValues);
     }
     return defaults;
-  }, [prefillValues]);
+  }, [isHydratedMode, initialValuesByLabel, prefillValues]);
 
   const form = useForm<DefectLossReportFormValues>({
     resolver: zodResolver(defectLossReportSchema) as Resolver<DefectLossReportFormValues>,
@@ -398,9 +479,8 @@ export function useDefectLossReport({
     }
   }, [form, formId]);
 
-  const handleSubmit = form.handleSubmit(async (values) => {
-    setIsSubmitting(true);
-    try {
+  const createSubmission = useCallback(
+    async (values: DefectLossReportFormValues) => {
       const submissionValues = mapToSubmissionValues(values);
       const result = await createSubmissionAction({
         formVersionId,
@@ -414,14 +494,89 @@ export function useDefectLossReport({
 
       localStorage.removeItem(draftStorageKey(formId));
       markFormSubmittedInSession(formId);
+      notifyAssemblyPacketRefresh();
+      pendingCreateValuesRef.current = null;
+      skipDuplicateCheckRef.current = false;
       setIsSuccess(true);
-      toast.success("Production Daily Defect Loss Report submitted successfully");
+      toast.success(`${DEFECT_LOSS_REPORT_FORM_NAME} submitted successfully`);
+    },
+    [formId, formVersionId, mapToSubmissionValues],
+  );
+
+  const handleSubmit = form.handleSubmit(async (values) => {
+    if (isViewMode) return;
+    setIsSubmitting(true);
+    try {
+      const submissionValues = mapToSubmissionValues(values);
+
+      if (isEditMode) {
+        if (!submissionId) {
+          toast.error("Missing submission id");
+          return;
+        }
+        const status =
+          (statusOverride as SubmissionStatus | undefined) ??
+          (initialStatus as SubmissionStatus | undefined) ??
+          SubmissionStatus.PENDING;
+        const result = await updateSubmissionAction(submissionId, formId, {
+          status,
+          values: submissionValues,
+        });
+
+        if (!result.success) {
+          toast.error(result.error ?? "Update failed");
+          return;
+        }
+
+        toast.success("Record updated");
+        router.push(backHref ?? `/records/${submissionId}`);
+        return;
+      }
+
+      if (!skipDuplicateCheckRef.current) {
+        const productionDayKey = values.productionDate.trim().slice(0, 10);
+        const dupCheck = await findSameProductionDaySubmissionAction({
+          formId,
+          productionDayKey,
+        });
+        if (!dupCheck.success) {
+          toast.warning(
+            dupCheck.error ??
+              "Unable to check for an existing record for this day. Please try again.",
+          );
+          return;
+        }
+        if (dupCheck.data) {
+          pendingCreateValuesRef.current = values;
+          setDuplicateSubmissionId(dupCheck.data.id);
+          setDuplicateDialogOpen(true);
+          return;
+        }
+      }
+      skipDuplicateCheckRef.current = false;
+
+      await createSubmission(values);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Submission failed");
     } finally {
       setIsSubmitting(false);
     }
   });
+
+  const confirmSubmitAnother = useCallback(async () => {
+    const values = pendingCreateValuesRef.current ?? form.getValues();
+    skipDuplicateCheckRef.current = true;
+    setDuplicateDialogOpen(false);
+    setIsSubmitting(true);
+    try {
+      await createSubmission(values);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Submission failed");
+    } finally {
+      skipDuplicateCheckRef.current = false;
+      setIsSubmitting(false);
+    }
+  }, [createSubmission, form]);
 
   const resetForAnother = useCallback(() => {
     form.reset(buildDefaultValues());
@@ -430,6 +585,7 @@ export function useDefectLossReport({
   }, [form]);
 
   useEffect(() => {
+    if (isHydratedMode) return;
     if (prefillMounted.current) return;
     prefillMounted.current = true;
 
@@ -466,10 +622,11 @@ export function useDefectLossReport({
       form.reset(applyPrefillToDefaults(defaults, prefillValues));
       setPrefillApplied(true);
     }
-  }, [form, formId, prefillValues]);
+  }, [form, formId, prefillValues, isHydratedMode]);
 
   // Auto-save draft so switching tabs/pages does not lose work.
   useEffect(() => {
+    if (isHydratedMode) return;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const subscription = form.watch(() => {
       if (timeout) clearTimeout(timeout);
@@ -486,7 +643,7 @@ export function useDefectLossReport({
       subscription.unsubscribe();
       if (timeout) clearTimeout(timeout);
     };
-  }, [form, formId]);
+  }, [form, formId, isHydratedMode]);
 
   const handlePasteIpRowsFromClipboard = useCallback(async () => {
     try {
@@ -535,11 +692,17 @@ export function useDefectLossReport({
     ipOverallTotal,
     isSubmitting,
     isSuccess,
+    isEditMode,
+    isViewMode,
     prefillApplied,
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
     shiftOptions: SHIFT_OPTIONS,
     handlePasteIpRowsFromClipboard,
+    duplicateDialogOpen,
+    setDuplicateDialogOpen,
+    duplicateSubmissionId,
+    confirmSubmitAnother,
   };
 }

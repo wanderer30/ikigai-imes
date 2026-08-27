@@ -16,7 +16,7 @@
     "db:logs": "pnpm --filter @mes/local db:logs",
     "db:setup": "pnpm --filter @mes/local db:setup",
     "db:seed": "pnpm --filter @mes/local db:seed",
-    "setup:local": "pnpm --filter @mes/local setup",
+    "setup:local": "pnpm --filter @mes/local setup:local",
     "exe:build": "pnpm --filter @mes/local exe:build"
   },
   "engines": {

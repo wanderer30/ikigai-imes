@@ -5,6 +5,7 @@ import { FieldType } from "@prisma/client";
 import {
   ChevronDown,
   ChevronUp,
+  FileText,
   GripVertical,
   Plus,
   Star,
@@ -25,7 +26,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { FileText } from "lucide-react";
 
 type Step2FieldsProps = {
   fields: SimpleField[];

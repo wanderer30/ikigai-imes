@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import type { FormDepartment } from "@/lib/constants/form-departments";
 import { SidebarNav, getPageTitle } from "@/components/layout/sidebar-nav";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { TabletAccessHeaderButton } from "@/components/layout/TabletAccessQr";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { surfaces } from "@/lib/ui/theme";
@@ -152,6 +153,7 @@ export function AppShell({
             </h1>
           </div>
           <div className="flex items-center gap-2">
+            <TabletAccessHeaderButton />
             <ThemeToggle />
             <div className="hidden items-center gap-2 sm:flex">
               <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">

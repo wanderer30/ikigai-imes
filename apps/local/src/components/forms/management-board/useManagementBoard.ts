@@ -1,33 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { createSubmissionAction } from "@/lib/actions/submission.actions";
+import { getProductionDayKey } from "@mes/shared";
+import { SubmissionStatus } from "@prisma/client";
+import { findSameProductionDaySubmissionAction } from "@/lib/actions/assembly-packet.actions";
+import {
+  createSubmissionAction,
+  updateSubmissionAction,
+} from "@/lib/actions/submission.actions";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
+import { notifyAssemblyPacketRefresh } from "@/lib/utils/assembly-packet-refresh";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import {
+  optionalNumberAllowNegative as optionalNumber,
+  type FormFieldRef,
+} from "@/lib/utils/dedicated-form-helpers";
 import {
   HEADER_FIELD_LABELS,
+  MANAGEMENT_BOARD_FORM_NAME,
   SHIFT_1_SLOTS,
   SHIFT_2_SLOTS,
   SLOT_FIELDS,
   getSlotFieldLabel,
+  isNumberSlotField,
   type SlotFieldKey,
 } from "@/lib/constants/management-board";
 
 const SLOT_COUNT = 12;
-
-const preprocessOptionalNumber = (val: unknown) => {
-  if (val === "" || val === null || val === undefined) return "";
-  const num = Number(val);
-  return Number.isNaN(num) ? "" : num;
-};
-
-const optionalNumber = z.preprocess(
-  preprocessOptionalNumber,
-  z.union([z.number(), z.literal("")]).optional(),
-);
 
 const slotRowSchema = z.object({
   planQty: optionalNumber,
@@ -64,16 +68,13 @@ const managementBoardSchema = z.object({
 export type ManagementBoardFormValues = z.infer<typeof managementBoardSchema>;
 export type SlotRowValues = ManagementBoardFormValues["shift1Slots"][number];
 
-export type FormFieldRef = {
-  id: string;
-  label: string;
-};
+export type { FormFieldRef };
 
 type UseManagementBoardProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
-};
+} & DedicatedFormEditProps;
 
 type ShiftKey = "shift1Slots" | "shift2Slots";
 
@@ -103,17 +104,14 @@ function emptySlotRow(): SlotRowValues {
   };
 }
 
-function getTodayDateString(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function getDefaultProductionDateString(): string {
+  // Match Today's packet / getProductionDayKey (6:00 AM production-day boundary).
+  return getProductionDayKey();
 }
 
 function buildDefaultValues(): ManagementBoardFormValues {
   return {
-    date: getTodayDateString(),
+    date: getDefaultProductionDateString(),
     lineNo: "",
     cycleTime: "",
     process: "",
@@ -135,6 +133,56 @@ function buildDefaultValues(): ManagementBoardFormValues {
 
 function draftStorageKey(formId: string) {
   return `mgmt-board-draft-${formId}`;
+}
+
+function parseOptionalNumber(raw: string | undefined): number | "" {
+  if (raw === undefined || raw === "") return "";
+  const num = Number(raw);
+  return Number.isNaN(num) ? "" : num;
+}
+
+/** Reverse of mapToSubmissionValues: label → form defaults. */
+export function hydrateManagementBoardValues(
+  byLabel: Record<string, string>,
+): ManagementBoardFormValues {
+  const defaults = buildDefaultValues();
+  const get = (label: string) => byLabel[label];
+
+  const hydrateSlot = (slotLabel: string): SlotRowValues => {
+    const row = emptySlotRow();
+    for (const fieldKey of SLOT_FIELDS) {
+      const formKey = SLOT_KEY_BY_FIELD[fieldKey];
+      const raw = get(getSlotFieldLabel(slotLabel, fieldKey));
+      if (raw === undefined) continue;
+      if (isNumberSlotField(fieldKey)) {
+        row[formKey] = parseOptionalNumber(raw) as never;
+      } else {
+        row[formKey] = raw as never;
+      }
+    }
+    return row;
+  };
+
+  return {
+    ...defaults,
+    date: get(HEADER_FIELD_LABELS.date) || defaults.date,
+    lineNo: get(HEADER_FIELD_LABELS.lineNo) ?? defaults.lineNo,
+    cycleTime: get(HEADER_FIELD_LABELS.cycleTime) ?? defaults.cycleTime,
+    process: get(HEADER_FIELD_LABELS.process) ?? defaults.process,
+    partName: get(HEADER_FIELD_LABELS.partName) ?? defaults.partName,
+    targetEfficiency: parseOptionalNumber(get(HEADER_FIELD_LABELS.targetEfficiency)),
+    workerName1st: get(HEADER_FIELD_LABELS.workerName1st) ?? defaults.workerName1st,
+    workerName2nd: get(HEADER_FIELD_LABELS.workerName2nd) ?? defaults.workerName2nd,
+    partNo: get(HEADER_FIELD_LABELS.partNo) ?? defaults.partNo,
+    targetDefect: parseOptionalNumber(get(HEADER_FIELD_LABELS.targetDefect)),
+    technician: get(HEADER_FIELD_LABELS.technician) ?? defaults.technician,
+    model: get(HEADER_FIELD_LABELS.model) ?? defaults.model,
+    contractNo: get(HEADER_FIELD_LABELS.contractNo) ?? defaults.contractNo,
+    shift1Slots: SHIFT_1_SLOTS.map((slot) => hydrateSlot(slot)),
+    shift2Slots: SHIFT_2_SLOTS.map((slot) => hydrateSlot(slot)),
+    endShiftNotes: get(HEADER_FIELD_LABELS.endShiftNotes) ?? defaults.endShiftNotes,
+    approvedBy: get(HEADER_FIELD_LABELS.approvedBy) ?? defaults.approvedBy,
+  };
 }
 
 function toNumber(value: number | string | "" | undefined): number {
@@ -213,18 +261,46 @@ function sumGrandTotals(
   };
 }
 
-export function useManagementBoard({ formId, formVersionId, fields }: UseManagementBoardProps) {
+export function useManagementBoard({
+  formId,
+  formVersionId,
+  fields,
+  mode = "create",
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
+}: UseManagementBoardProps) {
+  const router = useRouter();
+  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isHydratedMode = isEditMode || isViewMode;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
+  const [duplicateSubmissionId, setDuplicateSubmissionId] = useState<string | null>(
+    null,
+  );
+  const skipDuplicateCheckRef = useRef(false);
+  const pendingCreateValuesRef = useRef<ManagementBoardFormValues | null>(null);
 
   const fieldIdByLabel = useMemo(
     () => new Map(fields.map((field) => [field.label, field.id])),
     [fields],
   );
 
+  const initialDefaults = useMemo(
+    () =>
+      isHydratedMode
+        ? hydrateManagementBoardValues(initialValuesByLabel ?? {})
+        : buildDefaultValues(),
+    [isHydratedMode, initialValuesByLabel],
+  );
+
   const form = useForm<ManagementBoardFormValues>({
     resolver: zodResolver(managementBoardSchema) as Resolver<ManagementBoardFormValues>,
-    defaultValues: buildDefaultValues(),
+    defaultValues: initialDefaults,
   });
 
   const watchedShift1 = useWatch({ control: form.control, name: "shift1Slots" });
@@ -387,9 +463,8 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     }
   }, [form, formId]);
 
-  const handleSubmit = form.handleSubmit(async (values) => {
-    setIsSubmitting(true);
-    try {
+  const createSubmission = useCallback(
+    async (values: ManagementBoardFormValues) => {
       const submissionValues = mapToSubmissionValues(values);
       const result = await createSubmissionAction({
         formVersionId,
@@ -403,8 +478,68 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
 
       localStorage.removeItem(draftStorageKey(formId));
       markFormSubmittedInSession(formId);
+      notifyAssemblyPacketRefresh();
+      pendingCreateValuesRef.current = null;
+      skipDuplicateCheckRef.current = false;
       setIsSuccess(true);
-      toast.success("Production Management Board submitted successfully");
+      toast.success(`${MANAGEMENT_BOARD_FORM_NAME} submitted successfully`);
+    },
+    [formId, formVersionId, mapToSubmissionValues],
+  );
+
+  const handleSubmit = form.handleSubmit(async (values) => {
+    if (isViewMode) return;
+    setIsSubmitting(true);
+    try {
+      const submissionValues = mapToSubmissionValues(values);
+
+      if (isEditMode) {
+        if (!submissionId) {
+          toast.error("Missing submission id");
+          return;
+        }
+        const status =
+          (statusOverride as SubmissionStatus | undefined) ??
+          (initialStatus as SubmissionStatus | undefined) ??
+          SubmissionStatus.PENDING;
+        const result = await updateSubmissionAction(submissionId, formId, {
+          status,
+          values: submissionValues,
+        });
+
+        if (!result.success) {
+          toast.error(result.error ?? "Update failed");
+          return;
+        }
+
+        toast.success("Record updated");
+        router.push(backHref ?? `/records/${submissionId}`);
+        return;
+      }
+
+      if (!skipDuplicateCheckRef.current) {
+        const productionDayKey = values.date.trim().slice(0, 10);
+        const dupCheck = await findSameProductionDaySubmissionAction({
+          formId,
+          productionDayKey,
+        });
+        if (!dupCheck.success) {
+          toast.warning(
+            dupCheck.error ??
+              "Unable to check for an existing record for this day. Please try again.",
+          );
+          return;
+        }
+        if (dupCheck.data) {
+          pendingCreateValuesRef.current = values;
+          setDuplicateSubmissionId(dupCheck.data.id);
+          setDuplicateDialogOpen(true);
+          return;
+        }
+      }
+      skipDuplicateCheckRef.current = false;
+
+      await createSubmission(values);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Submission failed");
     } finally {
@@ -412,12 +547,28 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     }
   });
 
+  const confirmSubmitAnother = useCallback(async () => {
+    const values = pendingCreateValuesRef.current ?? form.getValues();
+    skipDuplicateCheckRef.current = true;
+    setDuplicateDialogOpen(false);
+    setIsSubmitting(true);
+    try {
+      await createSubmission(values);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Submission failed");
+    } finally {
+      skipDuplicateCheckRef.current = false;
+      setIsSubmitting(false);
+    }
+  }, [createSubmission, form]);
+
   const resetForAnother = useCallback(() => {
     form.reset(buildDefaultValues());
     setIsSuccess(false);
   }, [form]);
 
   useEffect(() => {
+    if (isHydratedMode) return;
     try {
       const saved = localStorage.getItem(draftStorageKey(formId));
       if (!saved) return;
@@ -439,10 +590,11 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     } catch {
       // ignore corrupt draft data
     }
-  }, [form, formId]);
+  }, [form, formId, isHydratedMode]);
 
   // Auto-save draft so switching tabs/pages does not lose work.
   useEffect(() => {
+    if (isHydratedMode) return;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const subscription = form.watch(() => {
       if (timeout) clearTimeout(timeout);
@@ -459,7 +611,7 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
       subscription.unsubscribe();
       if (timeout) clearTimeout(timeout);
     };
-  }, [form, formId]);
+  }, [form, formId, isHydratedMode]);
 
   return {
     form,
@@ -468,9 +620,15 @@ export function useManagementBoard({ formId, formVersionId, fields }: UseManagem
     grandTotals,
     isSubmitting,
     isSuccess,
+    isEditMode,
+    isViewMode,
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
+    duplicateDialogOpen,
+    setDuplicateDialogOpen,
+    duplicateSubmissionId,
+    confirmSubmitAnother,
   };
 }
 

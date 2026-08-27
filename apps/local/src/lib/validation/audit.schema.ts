@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { getActionsForCategory } from "@/lib/constants/audit-actions";
 
 export const auditLogFiltersSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

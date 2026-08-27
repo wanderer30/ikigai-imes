@@ -4,11 +4,35 @@ export async function register() {
   // spawns the server with NODE_ENV=production, so this in-server check remains
   // active for real deployments. Skipping it in development lets `next dev` run
   // without a machine-bound license.json.
-  if (
-    process.env.NEXT_RUNTIME === "nodejs" &&
-    process.env.NODE_ENV === "production"
-  ) {
-    const { verifyLicenseOrExit } = await import("@/lib/license");
-    verifyLicenseOrExit();
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { createLogger, installProcessErrorHandlers } = await import(
+      "@/lib/logger"
+    );
+    installProcessErrorHandlers();
+    const log = createLogger("instrumentation");
+    log.info("Application process starting", {
+      nodeEnv: process.env.NODE_ENV,
+      logDir: process.env.MES_LOG_DIR ?? "(default)",
+    });
+
+    try {
+      const { db } = await import("@/lib/db");
+      await db.$connect();
+      log.info("Database connection probe succeeded");
+    } catch (error) {
+      const dbLog = createLogger("db");
+      const message = error instanceof Error ? error.message : String(error);
+      dbLog.error("Database connection probe failed", {
+        operation: "db.$connect",
+        errorMessage: message,
+        err: error instanceof Error ? error : { message },
+      });
+      // Do not exit — launcher owns migrate/fail-loud for packaged runs.
+    }
+
+    if (process.env.NODE_ENV === "production") {
+      const { verifyLicenseOrExit } = await import("@/lib/license");
+      verifyLicenseOrExit();
+    }
   }
 }

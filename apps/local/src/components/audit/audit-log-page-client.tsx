@@ -48,7 +48,7 @@ export function AuditLogPageClient({
       dateTo: dateTo || undefined,
     });
 
-    if (!result.success || !result.data) {
+    if (!result.success) {
       toast.error(result.error ?? "Export failed");
       return;
     }

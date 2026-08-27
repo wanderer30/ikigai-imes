@@ -11,6 +11,7 @@ import {
   isCustomDefectCategoryLabel,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
+  PCR_ASSEMBLY_FORM_NAME,
   SHIFTS,
   type DefectResponsibleOption,
   type YesNoValue,
@@ -23,10 +24,12 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NameSelect } from "@/components/forms/NameSelect";
 import { DateTimeSplitField } from "@/components/forms/DateTimeSplitField";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
 import {
   usePCRAssembly,
   type FormFieldRef,
 } from "@/components/forms/production-control-record-assembly/usePCRAssembly";
+import { DuplicateSubmissionDialog } from "@/components/forms/DuplicateSubmissionDialog";
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { CheckCircle2, Info, Printer } from "lucide-react";
@@ -39,7 +42,7 @@ type PCRAssemblyFormProps = {
   shiftPrefill?: PCRAssemblyShiftPrefill | null;
   workerNames?: string[];
   nurseNames?: string[];
-};
+} & DedicatedFormEditProps;
 
 const cellInputClass =
   "w-full border-none bg-transparent p-0 text-sm outline-none focus:ring-0 dark:bg-transparent dark:text-gray-100";
@@ -156,6 +159,12 @@ export function PCRAssemblyForm({
   shiftPrefill,
   workerNames = [],
   nurseNames = [],
+  mode,
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
 }: PCRAssemblyFormProps) {
   const {
     form,
@@ -166,10 +175,27 @@ export function PCRAssemblyForm({
     hasShiftPrefill,
     isSubmitting,
     isSuccess,
+    isEditMode,
+    isViewMode,
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
-  } = usePCRAssembly({ formId, formVersionId, fields, shiftPrefill });
+    duplicateDialogOpen,
+    setDuplicateDialogOpen,
+    duplicateSubmissionId,
+    confirmSubmitAnother,
+  } = usePCRAssembly({
+    formId,
+    formVersionId,
+    fields,
+    shiftPrefill,
+    mode,
+    submissionId,
+    initialStatus,
+    initialValuesByLabel,
+    backHref,
+    statusOverride,
+  });
 
   const {
     register,
@@ -185,7 +211,7 @@ export function PCRAssemblyForm({
     [defectCategoryResponsible],
   );
 
-  if (isSuccess) {
+  if (isSuccess && !isViewMode) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
         <CheckCircle2 className="size-16 text-primary" />
@@ -208,21 +234,40 @@ export function PCRAssemblyForm({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
+      {!isEditMode && !isViewMode ? (
+        <DuplicateSubmissionDialog
+          open={duplicateDialogOpen}
+          onOpenChange={setDuplicateDialogOpen}
+          existingSubmissionId={duplicateSubmissionId}
+          formLabel={PCR_ASSEMBLY_FORM_NAME}
+          onSubmitAnother={confirmSubmitAnother}
+        />
+      ) : null}
       <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           Production Control Record (Assembly)
         </h1>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={handleSaveDraft}>
-            Save Draft
-          </Button>
+          {!isEditMode && !isViewMode ? (
+            <Button type="button" variant="outline" onClick={handleSaveDraft}>
+              Save Draft
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 size-4" />
             Print
           </Button>
-          <Button type="submit" form="pcr-assembly-form" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit"}
-          </Button>
+          {!isViewMode ? (
+            <Button type="submit" form="pcr-assembly-form" disabled={isSubmitting}>
+              {isSubmitting
+                ? isEditMode
+                  ? "Saving..."
+                  : "Submitting..."
+                : isEditMode
+                  ? "Save Changes"
+                  : "Submit"}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -235,6 +280,10 @@ export function PCRAssemblyForm({
             borderClass,
           )}
         >
+          <fieldset
+            disabled={isViewMode}
+            className="min-w-0 border-0 p-0 disabled:opacity-100"
+          >
           <div className="pcr-assembly-page-1">
             <div className={cn("flex items-start justify-between border-b px-4 py-2", borderClass)}>
               <div className="text-xs text-gray-500 dark:text-gray-400">
@@ -832,6 +881,7 @@ export function PCRAssemblyForm({
               </table>
             </div>
           </div>
+          </fieldset>
         </form>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import path from "node:path";
 import { LICENSE_PUBLIC_KEY_PEM } from "@/lib/license-public-key";
 import { currentFingerprint } from "@/lib/fingerprint";
+import { createLogger } from "@/lib/logger";
 
 interface LicensePayload {
   client: string;
@@ -17,7 +18,10 @@ interface LicenseFile {
   signature: string;
 }
 
+const log = createLogger("license");
+
 function fail(message: string): never {
+  log.error("License check failed", { reason: message });
   console.error("\n============================================");
   console.error(" LICENSE CHECK FAILED");
   console.error("============================================");
@@ -78,7 +82,9 @@ export function verifyLicenseOrExit(): void {
     fail(`License for "${client}" expired on ${expiresAt}. Request a renewed license.`);
   }
 
-  console.log(
-    `License OK — client "${client}", valid until ${expiresAt}, host "${hostname()}".`
-  );
+  log.info("License OK", {
+    client,
+    expiresAt,
+    host: hostname(),
+  });
 }

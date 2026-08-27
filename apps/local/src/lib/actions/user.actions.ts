@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { UserStatus } from "@prisma/client";
+import { actionFailure, actionOk } from "@/lib/actions/action-result";
 import { getActorFromSession } from "@/lib/audit-helpers";
 import { AuditAction } from "@/lib/constants/audit-actions";
 import { logEvent } from "@/lib/services/audit.service";
@@ -16,8 +17,8 @@ import { requireAdmin } from "@/lib/session";
 import type { CreateUserInput, UpdateUserInput } from "@/lib/validation/user.schema";
 
 export async function createUserAction(input: CreateUserInput) {
-  const session = await requireAdmin();
   try {
+    const session = await requireAdmin();
     const user = await createUser(input);
     const actor = getActorFromSession(session);
     await logEvent({
@@ -30,18 +31,20 @@ export async function createUserAction(input: CreateUserInput) {
     });
     revalidatePath("/users");
     revalidatePath("/audit-log");
-    return { success: true, data: user };
+    return actionOk(user);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to create user",
-    };
+    return actionFailure(error, {
+      module: "user.actions",
+      operation: "createUser",
+      fallback: "Unable to create user. Please try again.",
+      context: { username: input.username },
+    });
   }
 }
 
 export async function updateUserAction(id: string, input: UpdateUserInput) {
-  const session = await requireAdmin();
   try {
+    const session = await requireAdmin();
     const before = await getUserById(id);
     const user = await updateUser(id, input);
     const actor = getActorFromSession(session);
@@ -77,18 +80,20 @@ export async function updateUserAction(id: string, input: UpdateUserInput) {
 
     revalidatePath("/users");
     revalidatePath("/audit-log");
-    return { success: true, data: user };
+    return actionOk(user);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update user",
-    };
+    return actionFailure(error, {
+      module: "user.actions",
+      operation: "updateUser",
+      fallback: "Unable to update user. Please try again.",
+      context: { userId: id },
+    });
   }
 }
 
 export async function toggleUserStatusAction(id: string) {
-  const session = await requireAdmin();
   try {
+    const session = await requireAdmin();
     const user = await toggleUserStatus(id);
     const actor = getActorFromSession(session);
     await logEvent({
@@ -103,18 +108,20 @@ export async function toggleUserStatusAction(id: string) {
     });
     revalidatePath("/users");
     revalidatePath("/audit-log");
-    return { success: true, data: user };
+    return actionOk(user);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update status",
-    };
+    return actionFailure(error, {
+      module: "user.actions",
+      operation: "toggleUserStatus",
+      fallback: "Unable to update status. Please try again.",
+      context: { userId: id },
+    });
   }
 }
 
 export async function deleteUserAction(id: string) {
-  const session = await requireAdmin();
   try {
+    const session = await requireAdmin();
     const deleted = await deleteUser(id, session.user.id);
     const actor = getActorFromSession(session);
     await logEvent({
@@ -127,11 +134,13 @@ export async function deleteUserAction(id: string) {
     });
     revalidatePath("/users");
     revalidatePath("/audit-log");
-    return { success: true, data: deleted };
+    return actionOk(deleted);
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to delete user",
-    };
+    return actionFailure(error, {
+      module: "user.actions",
+      operation: "deleteUser",
+      fallback: "Unable to delete user. Please try again.",
+      context: { userId: id },
+    });
   }
 }

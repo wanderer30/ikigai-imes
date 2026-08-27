@@ -13,11 +13,12 @@ export const authConfig = {
       const isPublic =
         pathname === "/login" || pathname.startsWith("/api/auth");
 
-      if (!auth && !isPublic) {
+      // Require a real user (JWT may be present but cleared after deactivate)
+      if (!auth?.user && !isPublic) {
         return false;
       }
 
-      if (auth && pathname === "/login") {
+      if (auth?.user && pathname === "/login") {
         return Response.redirect(new URL("/dashboard", request.nextUrl));
       }
 

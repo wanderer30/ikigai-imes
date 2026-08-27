@@ -1,5 +1,6 @@
 "use server";
 
+import { actionFailure, actionOk } from "@/lib/actions/action-result";
 import { requireAdmin } from "@/lib/session";
 import {
   auditLogsToCsv,
@@ -15,8 +16,8 @@ export async function exportAuditLogsCsvAction(filters: {
   dateFrom?: string;
   dateTo?: string;
 }) {
-  await requireAdmin();
   try {
+    await requireAdmin();
     const logs = await getAuditLogsForExport({
       search: filters.search,
       action: filters.action,
@@ -26,11 +27,12 @@ export async function exportAuditLogsCsvAction(filters: {
       dateFrom: filters.dateFrom ? new Date(filters.dateFrom) : undefined,
       dateTo: filters.dateTo ? new Date(filters.dateTo) : undefined,
     });
-    return { success: true, data: auditLogsToCsv(logs) };
+    return actionOk(auditLogsToCsv(logs));
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to export audit log",
-    };
+    return actionFailure(error, {
+      module: "audit.actions",
+      operation: "exportAuditLogsCsv",
+      fallback: "Unable to export the audit log. Please try again.",
+    });
   }
 }

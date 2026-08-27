@@ -52,24 +52,24 @@ function PersonnelGroupPanel({
     if (!trimmed) return;
 
     startTransition(async () => {
-      try {
-        await addPersonnelNameAction(group.category, trimmed);
-        setName("");
-        toast.success(`${PERSONNEL_CATEGORY_LABELS[group.category]} updated`);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to add name");
+      const result = await addPersonnelNameAction(group.category, trimmed);
+      if (!result.success) {
+        toast.error(result.error);
+        return;
       }
+      setName("");
+      toast.success(`${PERSONNEL_CATEGORY_LABELS[group.category]} updated`);
     });
   }
 
   function handleDelete(id: string) {
     startTransition(async () => {
-      try {
-        await deletePersonnelNameAction(id);
-        toast.success("Name removed");
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to remove name");
+      const result = await deletePersonnelNameAction(id);
+      if (!result.success) {
+        toast.error(result.error);
+        return;
       }
+      toast.success("Name removed");
     });
   }
 

@@ -1,15 +1,9 @@
-import { FormStatus } from "@prisma/client";
-import {
-  getProductionDayKey,
-  isSubmissionForProductionDay,
-} from "@mes/shared";
-import { db } from "@/lib/db";
 import {
   SHIFT_1_SLOTS,
   SHIFT_2_SLOTS,
   getSlotFieldLabel,
-  MANAGEMENT_BOARD_FORM_NAME,
 } from "@/lib/constants/management-board";
+import { findLatestSameDayManagementBoardSubmission } from "@/lib/services/same-day-management-board.service";
 
 function parseNumber(value: string | null | undefined): number {
   if (!value?.trim()) return 0;
@@ -54,37 +48,7 @@ export type PCRAssemblyShiftPrefill = {
 export async function getPCRAssemblyPrefillFromManagementBoard(
   userId: string,
 ): Promise<PCRAssemblyShiftPrefill | null> {
-  const mgmtForm = await db.form.findFirst({
-    where: { name: MANAGEMENT_BOARD_FORM_NAME, status: FormStatus.PUBLISHED },
-    select: { id: true },
-  });
-
-  if (!mgmtForm) return null;
-
-  const productionDayKey = getProductionDayKey();
-
-  const submissions = await db.formSubmission.findMany({
-    where: {
-      createdBy: userId,
-      formVersion: { formId: mgmtForm.id },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: {
-      createdAt: true,
-      values: {
-        select: {
-          value: true,
-          field: { select: { label: true } },
-        },
-      },
-    },
-  });
-
-  const submission = submissions.find((entry) =>
-    isSubmissionForProductionDay(entry.values, entry.createdAt, productionDayKey),
-  );
-
+  const submission = await findLatestSameDayManagementBoardSubmission(userId);
   if (!submission) return null;
 
   return {

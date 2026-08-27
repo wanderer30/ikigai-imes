@@ -1,17 +1,25 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { DEFECT_CODES, FG_ROWS, IP_PARTS_DEFECT_CODES, IP_ROWS } from "@/lib/constants/defect-loss-report";
+import {
+  DEFECT_CODES,
+  DEFECT_LOSS_REPORT_FORM_NAME,
+  FG_ROWS,
+  IP_PARTS_DEFECT_CODES,
+  IP_ROWS,
+} from "@/lib/constants/defect-loss-report";
 import { DefectCodeReference } from "@/components/forms/defect-loss-report/DefectCodeReference";
 import { IpPartsCodeReference } from "@/components/forms/defect-loss-report/IpPartsCodeReference";
 import { cn } from "@/lib/utils";
 import { NameSelect } from "@/components/forms/NameSelect";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
 import {
   defectRowFieldPath,
   useDefectLossReport,
   type DefectRowValues,
   type FormFieldRef,
 } from "@/components/forms/defect-loss-report/useDefectLossReport";
+import { DuplicateSubmissionDialog } from "@/components/forms/DuplicateSubmissionDialog";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Info, Printer } from "lucide-react";
@@ -23,7 +31,7 @@ type DefectLossReportFormProps = {
   fields: FormFieldRef[];
   prefillValues?: Record<string, string>;
   nurseNames?: string[];
-};
+} & DedicatedFormEditProps;
 
 const cellInputClass =
   "w-full min-w-0 border-none bg-transparent p-0 text-sm outline-none focus:ring-0 dark:bg-transparent dark:text-gray-100";
@@ -170,6 +178,12 @@ export function DefectLossReportForm({
   fields,
   prefillValues,
   nurseNames = [],
+  mode,
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
 }: DefectLossReportFormProps) {
   const {
     form,
@@ -179,13 +193,30 @@ export function DefectLossReportForm({
     ipOverallTotal,
     isSubmitting,
     isSuccess,
+    isEditMode,
+    isViewMode,
     prefillApplied,
     handleSubmit,
     handleSaveDraft,
     resetForAnother,
     shiftOptions,
     handlePasteIpRowsFromClipboard,
-  } = useDefectLossReport({ formId, formVersionId, fields, prefillValues });
+    duplicateDialogOpen,
+    setDuplicateDialogOpen,
+    duplicateSubmissionId,
+    confirmSubmitAnother,
+  } = useDefectLossReport({
+    formId,
+    formVersionId,
+    fields,
+    prefillValues,
+    mode,
+    submissionId,
+    initialStatus,
+    initialValuesByLabel,
+    backHref,
+    statusOverride,
+  });
 
   const {
     register,
@@ -193,7 +224,7 @@ export function DefectLossReportForm({
     formState: { errors },
   } = form;
 
-  if (isSuccess) {
+  if (isSuccess && !isViewMode) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
         <CheckCircle2 className="h-16 w-16 text-primary" />
@@ -201,7 +232,7 @@ export function DefectLossReportForm({
           Submission Successful
         </h2>
         <p className="text-center text-sm text-gray-500 dark:text-gray-400">
-          The Production Daily Defect Loss Report has been saved to the system.
+          The {DEFECT_LOSS_REPORT_FORM_NAME} has been saved to the system.
         </p>
         <div className="flex gap-3 no-print">
           <Button onClick={resetForAnother}>Submit Another</Button>
@@ -216,21 +247,40 @@ export function DefectLossReportForm({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
+      {!isEditMode && !isViewMode ? (
+        <DuplicateSubmissionDialog
+          open={duplicateDialogOpen}
+          onOpenChange={setDuplicateDialogOpen}
+          existingSubmissionId={duplicateSubmissionId}
+          formLabel={DEFECT_LOSS_REPORT_FORM_NAME}
+          onSubmitAnother={confirmSubmitAnother}
+        />
+      ) : null}
       <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          Production Daily Defect Loss Report
+          {DEFECT_LOSS_REPORT_FORM_NAME}
         </h1>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={handleSaveDraft}>
-            Save Draft
-          </Button>
+          {!isEditMode && !isViewMode ? (
+            <Button type="button" variant="outline" onClick={handleSaveDraft}>
+              Save Draft
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" />
             Print
           </Button>
-          <Button type="submit" form="defect-loss-report-form" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit"}
-          </Button>
+          {!isViewMode ? (
+            <Button type="submit" form="defect-loss-report-form" disabled={isSubmitting}>
+              {isSubmitting
+                ? isEditMode
+                  ? "Saving..."
+                  : "Submitting..."
+                : isEditMode
+                  ? "Save Changes"
+                  : "Submit"}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -253,6 +303,10 @@ export function DefectLossReportForm({
             "papyrus-paper",
           )}
         >
+          <fieldset
+            disabled={isViewMode}
+            className="min-w-0 border-0 p-0 disabled:opacity-100"
+          >
           <datalist id="defect-codes">
             {DEFECT_CODES.map((code) => (
               <option key={code} value={code} />
@@ -274,7 +328,7 @@ export function DefectLossReportForm({
                   className={cn("p-2 text-center text-base font-bold uppercase", borderClass)}
                   rowSpan={2}
                 >
-                  Production Daily Defect Loss Report
+                  {DEFECT_LOSS_REPORT_FORM_NAME}
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Control No.:</span>
@@ -441,6 +495,7 @@ export function DefectLossReportForm({
               </tr>
             </tbody>
           </table>
+          </fieldset>
         </form>
       </div>
     </div>

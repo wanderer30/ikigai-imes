@@ -19,7 +19,6 @@ export {
   getProductionDayStart,
   getSubmissionDateFromValues,
   isSubmissionForProductionDay,
-  isSubmissionForToday,
   parseQuantityValue,
   ACTUAL_FIELD_SUFFIXES,
   CUMULATIVE_ACTUAL_SUFFIXES,
@@ -46,3 +45,4 @@ export type {
   FieldType as FieldTypeType,
   SubmissionStatus as SubmissionStatusType,
 } from "./enums";
+export { safeCallbackUrl } from "./safe-callback-url";

@@ -11,15 +11,14 @@ import { ManagementBoardForm } from "@/components/forms/management-board/Managem
 import { DefectLossReportForm } from "@/components/forms/defect-loss-report/DefectLossReportForm";
 import { PCRAssemblyForm } from "@/components/forms/production-control-record-assembly/PCRAssemblyForm";
 import { ButtonLink } from "@/components/ui/button-link";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import type { FormFieldRef } from "@/lib/utils/dedicated-form-helpers";
 
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 
-export type FormFieldRef = {
-  id: string;
-  label: string;
-};
+export type { FormFieldRef };
 
-interface DedicatedFormRendererProps {
+interface DedicatedFormRendererProps extends DedicatedFormEditProps {
   formId: string;
   formName: string;
   formVersionId: string;
@@ -39,7 +38,22 @@ export function DedicatedFormRenderer({
   workerNames = [],
   nurseNames = [],
   pcrShiftPrefill = null,
+  mode,
+  submissionId,
+  initialStatus,
+  initialValuesByLabel,
+  backHref,
+  statusOverride,
 }: DedicatedFormRendererProps) {
+  const editProps: DedicatedFormEditProps = {
+    mode,
+    submissionId,
+    initialStatus,
+    initialValuesByLabel,
+    backHref,
+    statusOverride,
+  };
+
   switch (formName) {
     case MOLDING_TALLY_SHEET_NAME:
       return (
@@ -58,6 +72,7 @@ export function DedicatedFormRenderer({
           formVersionId={formVersionId}
           fields={fields}
           workerNames={workerNames}
+          {...editProps}
         />
       );
     case DEFECT_LOSS_REPORT_FORM_NAME:
@@ -68,6 +83,7 @@ export function DedicatedFormRenderer({
           fields={fields}
           prefillValues={prefillValues}
           nurseNames={nurseNames}
+          {...editProps}
         />
       );
     case PCR_ASSEMBLY_FORM_NAME:
@@ -79,6 +95,7 @@ export function DedicatedFormRenderer({
           shiftPrefill={pcrShiftPrefill}
           workerNames={workerNames}
           nurseNames={nurseNames}
+          {...editProps}
         />
       );
     default:

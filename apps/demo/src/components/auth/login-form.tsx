@@ -9,6 +9,7 @@ import { Eye, EyeOff, Paperclip } from "lucide-react";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth.schema";
 import { logLoginAction } from "@/lib/actions/auth.actions";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { safeCallbackUrl } from "@mes/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,7 +23,7 @@ import {
 
 export function LoginForm() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/dashboard";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);

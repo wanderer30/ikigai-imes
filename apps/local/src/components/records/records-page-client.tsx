@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { UserRole } from "@prisma/client";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import type { SubmissionListRow } from "@/lib/services/submission.service";
@@ -68,7 +67,7 @@ export function RecordsPageClient({
       dateTo: dateTo || undefined,
     });
 
-    if (!result.success || !result.data) {
+    if (!result.success) {
       toast.error(result.error ?? "Export failed");
       return;
     }

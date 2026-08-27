@@ -7,10 +7,14 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "test": "tsx --test src/safe-callback-url.test.ts"
+  },
   "peerDependencies": {
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "tsx": "^4.23.0",
     "typescript": "^5",
     "zod": "^4.4.3"
   }

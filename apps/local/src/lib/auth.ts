@@ -4,7 +4,13 @@ import bcrypt from "bcryptjs";
 import { UserStatus } from "@prisma/client";
 import { authConfig } from "@/lib/auth.config";
 import { db } from "@/lib/db";
+import { createLogger } from "@/lib/logger";
 import { loginSchema } from "@/lib/validation/auth.schema";
+
+const log = createLogger("auth");
+
+/** Re-check role/status from DB at most every 60s per JWT. */
+const ROLE_REFRESH_MS = 60_000;
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
@@ -16,19 +22,39 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       },
       authorize: async (credentials) => {
         const parsed = loginSchema.safeParse(credentials);
-        if (!parsed.success) return null;
+        if (!parsed.success) {
+          log.warn("Login rejected: invalid input shape");
+          return null;
+        }
 
         const user = await db.user.findUnique({
           where: { username: parsed.data.username },
         });
 
-        if (!user || user.status !== UserStatus.ACTIVE) return null;
+        if (!user || user.status !== UserStatus.ACTIVE) {
+          log.warn("Login failed: unknown user or inactive", {
+            username: parsed.data.username,
+          });
+          return null;
+        }
 
         const valid = await bcrypt.compare(
           parsed.data.password,
           user.passwordHash,
         );
-        if (!valid) return null;
+        if (!valid) {
+          log.warn("Login failed: bad password", {
+            username: parsed.data.username,
+            userId: user.id,
+          });
+          return null;
+        }
+
+        log.info("Login succeeded", {
+          username: user.username,
+          userId: user.id,
+          role: user.role,
+        });
 
         return {
           id: user.id,
@@ -47,10 +73,40 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.id = user.id!;
         token.username = user.username;
         token.role = user.role;
+        token.roleCheckedAt = Date.now();
+        return token;
       }
+
+      const userId = token.id as string | undefined;
+      const lastCheck = typeof token.roleCheckedAt === "number" ? token.roleCheckedAt : 0;
+      if (userId && Date.now() - lastCheck >= ROLE_REFRESH_MS) {
+        try {
+          const dbUser = await db.user.findUnique({
+            where: { id: userId },
+            select: { role: true, status: true, username: true },
+          });
+          token.roleCheckedAt = Date.now();
+          if (!dbUser || dbUser.status !== UserStatus.ACTIVE) {
+            log.warn("Session invalidated: user missing or inactive", { userId });
+            // Empty token forces Auth.js to treat session as unauthenticated
+            return { ...token, id: undefined, role: undefined, username: undefined };
+          }
+          token.role = dbUser.role;
+          token.username = dbUser.username;
+        } catch (error) {
+          log.error("Failed to refresh JWT role/status from DB", {
+            userId,
+            err: error instanceof Error ? error : { message: String(error) },
+          });
+        }
+      }
+
       return token;
     },
     session: async ({ session, token }) => {
+      if (!token.id) {
+        return { ...session, user: undefined as never, expires: session.expires };
+      }
       if (session.user) {
         session.user.id = token.id as string;
         session.user.username = token.username as string;

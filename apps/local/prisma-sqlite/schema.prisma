@@ -46,6 +46,13 @@ enum SubmissionStatus {
   CANCELLED
 }
 
+enum PersonnelCategory {
+  SUPERVISOR
+  MANAGER
+  WORKER
+  NURSE
+}
+
 model Role {
   id          String   @id @default(cuid())
   name        String   @unique
@@ -64,16 +71,17 @@ model User {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
-  createdForms        Form[]            @relation("FormCreatedBy")
-  createdSubmissions  FormSubmission[]  @relation("SubmissionCreatedBy")
-  updatedSubmissions  FormSubmission[]  @relation("SubmissionUpdatedBy")
-  auditLogs           AuditLog[]
+  createdForms       Form[]           @relation("FormCreatedBy")
+  createdSubmissions FormSubmission[] @relation("SubmissionCreatedBy")
+  updatedSubmissions FormSubmission[] @relation("SubmissionUpdatedBy")
+  auditLogs          AuditLog[]
 }
 
 model Form {
   id          String     @id @default(cuid())
   name        String
   description String?
+  department  String     @default("General")
   status      FormStatus @default(DRAFT)
   createdBy   String
   createdAt   DateTime   @default(now())
@@ -210,18 +218,30 @@ model AuditLog {
   entityType String
   entityId   String
   entityName String?
-  actorId    String
+  actorId    String?
   actorName  String
   actorRole  String
   details    Json?
   ipAddress  String?
   createdAt  DateTime @default(now())
 
-  actor User @relation(fields: [actorId], references: [id])
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([action])
   @@index([entityType])
   @@index([entityId])
   @@index([actorId])
   @@index([createdAt])
+}
+
+model PersonnelName {
+  id        String            @id @default(cuid())
+  category  PersonnelCategory
+  name      String
+  sortOrder Int               @default(0)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([category, name])
+  @@index([category])
 }

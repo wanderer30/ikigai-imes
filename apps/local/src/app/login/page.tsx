@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LoginForm } from "@/components/auth/login-form";
+import { TabletAccessLoginCard } from "@/components/layout/TabletAccessQr";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export default function LoginPage() {
@@ -8,13 +9,16 @@ export default function LoginPage() {
       <div className="absolute right-4 top-4 z-10">
         <ThemeToggle />
       </div>
-      <Suspense
-        fallback={
-          <div className="text-sm text-muted-foreground">Loading...</div>
-        }
-      >
-        <LoginForm />
-      </Suspense>
+      <div className="flex w-full max-w-sm flex-col items-stretch gap-4">
+        <Suspense
+          fallback={
+            <div className="text-sm text-muted-foreground">Loading...</div>
+          }
+        >
+          <LoginForm />
+        </Suspense>
+        <TabletAccessLoginCard />
+      </div>
     </div>
   );
 }

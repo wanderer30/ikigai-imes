@@ -1,3 +1,7 @@
+import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
+import { DEFECT_LOSS_REPORT_FORM_NAME } from "@/lib/constants/defect-loss-report";
+import { PCR_ASSEMBLY_FORM_NAME } from "@/lib/constants/production-control-record-assembly";
+
 export const FORM_DEPARTMENTS = ["Molding", "Assembly", "General"] as const;
 
 export type FormDepartment = (typeof FORM_DEPARTMENTS)[number];
@@ -35,9 +39,9 @@ export const FILL_FORM_ORDER_BY_DEPARTMENT: Partial<
   Record<FormDepartment, readonly string[]>
 > = {
   Assembly: [
-    "Production Management Board",
-    "Production Daily Defect Loss Report",
-    "Production Control Record (Assembly)",
+    MANAGEMENT_BOARD_FORM_NAME,
+    DEFECT_LOSS_REPORT_FORM_NAME,
+    PCR_ASSEMBLY_FORM_NAME,
   ],
 };
 

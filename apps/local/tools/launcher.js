@@ -8,15 +8,18 @@
 //   2. Every run: verify license.json (signature, machine fingerprint, expiry).
 //   3. First run: initialize the SQLite database (migrate + seed).
 //   4. Spawn the bundled Node runtime to run the standalone Next.js server.
-//   5. Open the browser at a friendly local hostname (e.g. the client's name)
-//      instead of localhost, when possible — see ensureFriendlyHostname().
+//   5. Bind the server to 0.0.0.0, auto-detect this PC's LAN IPv4, set AUTH_URL
+//      to that address, and open the browser there so tablets on the same
+//      Wi‑Fi can use the same URL (see detectLanIPv4). Optional PC-only
+//      friendly hostname via ensureFriendlyHostname().
 //
 // Layout this expects next to the exe:
 //   node-runtime/node.exe            <- bundled portable Node
 //   app/server.js                    <- Next standalone server
 //   app/node_modules/prisma/...      <- Prisma CLI (used to run migrations)
 //   app/prisma/migrations/...        <- SQLite migrations + schema.prisma
-//   app/prisma/seed.cjs              <- compiled seed script (CommonJS)
+//   app/prisma/seed.cjs              <- users/roles
+//   app/prisma/seed-*.cjs            <- Assembly paper forms (idempotent)
 //   licenses/license-public-key.txt  <- PEM public key (baked in at package time)
 //   licenses/license-key.txt         <- client pastes their key here (first run only)
 //   licenses/license.json            <- created on first run
@@ -24,13 +27,12 @@
 //   config/app-config.json           <- { hostnameSlug } baked in at package time
 
 const { createPublicKey, verify } = require("node:crypto");
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 const { execSync, spawn, spawnSync } = require("node:child_process");
-const { readFileSync, writeFileSync, existsSync, mkdirSync } = require("node:fs");
+const { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, renameSync, unlinkSync, statSync } = require("node:fs");
 const { networkInterfaces, platform, arch } = require("node:os");
 const http = require("node:http");
 const path = require("node:path");
-const readline = require("node:readline");
 
 const ROOT = path.dirname(process.execPath);
 const LICENSES_DIR = path.join(ROOT, "licenses");
@@ -38,7 +40,10 @@ const LICENSE_PATH = path.join(LICENSES_DIR, "license.json");
 const LICENSE_KEY_FILE_PATH = path.join(LICENSES_DIR, "license-key.txt");
 const PUBLIC_KEY_PATH = path.join(LICENSES_DIR, "license-public-key.txt");
 const DATA_DIR = path.join(ROOT, "data");
+const LOGS_DIR = path.join(ROOT, "logs");
 const DB_PATH = path.join(DATA_DIR, "app.sqlite");
+const AUTH_SECRET_PATH = path.join(DATA_DIR, "auth-secret.txt");
+const APP_LOG_PATH = path.join(LOGS_DIR, "launcher.log");
 const APP_DIR = path.join(ROOT, "app");
 const NODE_EXE = path.join(ROOT, "node-runtime", "node.exe");
 const SERVER_JS = path.join(APP_DIR, "server.js");
@@ -50,6 +55,80 @@ const HOSTS_FILE_PATH = path.join(
   "etc",
   "hosts"
 );
+
+function fileLog(level, message) {
+  const line = `${new Date().toISOString()} [${level}] ${message}\n`;
+  try {
+    mkdirSync(LOGS_DIR, { recursive: true });
+    if (existsSync(APP_LOG_PATH)) {
+      try {
+        if (statSync(APP_LOG_PATH).size > 5_000_000) {
+          const rotated = `${APP_LOG_PATH}.1`;
+          try {
+            if (existsSync(rotated)) unlinkSync(rotated);
+          } catch {
+            // ignore
+          }
+          renameSync(APP_LOG_PATH, rotated);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    appendFileSync(APP_LOG_PATH, line, "utf8");
+  } catch {
+    // Disk failures must not stop startup
+  }
+  if (level === "ERROR") console.error(message);
+  else console.log(message);
+}
+
+/** Prisma SQLite URLs need forward slashes even on Windows. */
+function sqliteDatabaseUrl() {
+  return `file:${DB_PATH.replace(/\\/g, "/")}`;
+}
+
+/**
+ * Auth.js requires AUTH_SECRET in production. Persist one per install so
+ * sessions stay valid across restarts (and we don't ship a shared secret).
+ * On Windows, tighten NTFS ACL after write — mode 0o600 is ineffective on NTFS.
+ */
+function restrictAuthSecretAcl(filePath) {
+  if (process.platform !== "win32") return;
+  try {
+    const user = process.env.USERNAME || process.env.USER;
+    if (!user) return;
+    // Reset inherited ACLs, then allow only SYSTEM and the current user.
+    execSync(`icacls "${filePath}" /inheritance:r`, {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    execSync(`icacls "${filePath}" /grant:r "SYSTEM:F" /grant:r "${user}:F"`, {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+  } catch (err) {
+    console.warn(
+      "[launcher] Could not restrict auth-secret.txt ACL:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
+
+function ensureAuthSecret() {
+  mkdirSync(DATA_DIR, { recursive: true });
+  if (existsSync(AUTH_SECRET_PATH)) {
+    const existing = readFileSync(AUTH_SECRET_PATH, "utf8").trim();
+    if (existing.length >= 32) {
+      restrictAuthSecretAcl(AUTH_SECRET_PATH);
+      return existing;
+    }
+  }
+  const secret = randomBytes(32).toString("hex");
+  writeFileSync(AUTH_SECRET_PATH, secret, { encoding: "utf8", mode: 0o600 });
+  restrictAuthSecretAcl(AUTH_SECRET_PATH);
+  return secret;
+}
 
 function readMachineId() {
   try {
@@ -102,14 +181,18 @@ function fail(message) {
 function promptEnterToExit(code) {
   console.error("Press Enter to close this window...");
   try {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question("", () => {
-      rl.close();
-      process.exit(code);
-    });
+    // Must block — readline.question is async and would let startup continue.
+    if (process.platform === "win32") {
+      spawnSync(process.env.ComSpec || "cmd.exe", ["/c", "pause"], {
+        stdio: "inherit",
+      });
+    } else {
+      spawnSync("sh", ["-c", "read _"], { stdio: "inherit" });
+    }
   } catch {
-    process.exit(code);
+    // ignore
   }
+  process.exit(code);
 }
 
 function loadPublicKey() {
@@ -228,59 +311,113 @@ async function ensureLicense() {
 
 function ensureDatabase() {
   mkdirSync(DATA_DIR, { recursive: true });
-  const isFirstRun = !existsSync(DB_PATH);
 
   const env = {
     ...process.env,
-    DATABASE_URL: `file:${DB_PATH}`,
+    DATABASE_URL: sqliteDatabaseUrl(),
   };
 
-  console.log("Applying database migrations...");
+  fileLog("INFO", "Applying database migrations...");
   const prismaCli = path.join(APP_DIR, "node_modules", "prisma", "build", "index.js");
+  if (!existsSync(prismaCli)) {
+    fileLog("ERROR", `Prisma CLI not found at: ${prismaCli}`);
+    return false;
+  }
+
   const migrate = spawnSync(
     NODE_EXE,
     [prismaCli, "migrate", "deploy", "--schema", path.join(APP_DIR, "prisma", "schema.prisma")],
     { cwd: APP_DIR, env, stdio: "inherit" }
   );
   if (migrate.status !== 0) {
-    console.error("Database migration failed.");
-    promptEnterToExit(1);
-    return;
+    fileLog("ERROR", "Database migration failed.");
+    return false;
   }
 
-  if (isFirstRun) {
-    console.log("Seeding initial data (default accounts)...");
-    const seed = spawnSync(NODE_EXE, [path.join(APP_DIR, "prisma", "seed.cjs")], {
+  // Always run seed scripts: base upserts roles/users; form seeds skip if
+  // already present. Recovers installs that migrated but never got forms
+  // (Assembly Fill Forms would show empty).
+  fileLog("INFO", "Ensuring default accounts (passwords not logged)");
+  console.log("Ensuring default accounts (change passwords after first login)...");
+  const seedScripts = [
+    "seed.cjs",
+    "seed-management-board.cjs",
+    "seed-defect-loss.cjs",
+    "seed-pcr-assembly.cjs",
+  ];
+  for (const name of seedScripts) {
+    const seedPath = path.join(APP_DIR, "prisma", name);
+    if (!existsSync(seedPath)) {
+      // Older packages only shipped seed.cjs — fail loudly on missing form seeds
+      // when this is a new package layout (all but seed.cjs optional for back-compat).
+      if (name === "seed.cjs") {
+        fileLog("ERROR", `Database seed script missing: ${seedPath}`);
+        return false;
+      }
+      fileLog(
+        "WARN",
+        `Optional seed missing (${name}) — rebuild client package to include Assembly forms.`,
+      );
+      continue;
+    }
+    console.log(`Running ${name}...`);
+    fileLog("INFO", `Running database seed: ${name}`);
+    const seed = spawnSync(NODE_EXE, [seedPath], {
       cwd: APP_DIR,
       env,
       stdio: "inherit",
     });
     if (seed.status !== 0) {
-      console.error("Database seed failed.");
-      promptEnterToExit(1);
-      return;
+      fileLog("ERROR", `Database seed failed: ${name}`);
+      return false;
     }
   }
+  return true;
 }
 
-function waitForServerReady(port, onReady) {
+function waitForServerReady(port, publicUrl, onReady) {
   const deadline = Date.now() + 60_000;
+  let settled = false;
+  let retryTimer = null;
+
+  function finish() {
+    if (settled) return;
+    settled = true;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    onReady();
+  }
 
   function poll() {
+    if (settled) return;
     const req = http.get({ host: "127.0.0.1", port, path: "/", timeout: 2000 }, (res) => {
       res.resume();
-      onReady();
+      finish();
     });
-    req.on("error", retry);
+    req.on("error", () => {
+      // destroy() after timeout also emits "error" — retry() dedupes via timer
+      retry();
+    });
     req.on("timeout", () => {
       req.destroy();
-      retry();
     });
   }
 
   function retry() {
-    if (Date.now() > deadline) return; // give up quietly; user can open the URL manually
-    setTimeout(poll, 500);
+    if (settled || retryTimer) return;
+    if (Date.now() > deadline) {
+      fileLog(
+        "ERROR",
+        `Server did not become ready within 60s on port ${port}. Open ${publicUrl} manually or check logs/.`
+      );
+      return;
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      poll();
+    }, 500);
   }
 
   poll();
@@ -288,7 +425,9 @@ function waitForServerReady(port, onReady) {
 
 function openBrowser(url) {
   try {
-    spawnSync("cmd", ["/c", "start", "", url]);
+    // PORT is validated as digits-only before building the URL.
+    // Empty title arg ("") so `start` does not treat the URL as a window title.
+    spawnSync("cmd", ["/c", "start", "", url], { windowsHide: true });
   } catch {
     // non-fatal — user can open the URL manually
   }
@@ -313,6 +452,8 @@ function readHostnameSlug() {
 // launcher.exe does not request by default. If the write fails for any
 // reason (no admin rights, UAC declined, read-only file, etc.) this quietly
 // falls back to localhost — never blocks or fails startup.
+// Note: this only helps on THIS PC. Tablets on the LAN use the auto-detected
+// IP address instead (see detectLanIPv4).
 function ensureFriendlyHostname(slug) {
   const fallback = "localhost";
   if (!slug) return fallback;
@@ -321,7 +462,7 @@ function ensureFriendlyHostname(slug) {
     const hosts = readFileSync(HOSTS_FILE_PATH, "utf8");
     const entryPattern = new RegExp(`^\\s*127\\.0\\.0\\.1\\s+${slug}\\s*$`, "m");
     if (entryPattern.test(hosts)) {
-      console.log(`Using friendly local address: http://${slug}`);
+      console.log(`PC-only friendly address available: http://${slug}`);
       return slug;
     }
 
@@ -331,44 +472,127 @@ function ensureFriendlyHostname(slug) {
       `${hosts}${separator}127.0.0.1\t${slug}\n`,
       "utf8"
     );
-    console.log(`Using friendly local address: http://${slug} (added to hosts file).`);
+    console.log(`PC-only friendly address available: http://${slug} (added to hosts file).`);
     return slug;
   } catch {
     console.log(
-      `Using http://${fallback} — couldn't set up http://${slug} (needs admin rights;\n` +
-        `re-run launcher.exe as administrator once to enable it, or ignore this).`
+      `PC-only friendly address http://${slug} not set (needs admin rights once;\n` +
+        `tablets still use the LAN IP below — ignore this if you don't need the name).`
     );
     return fallback;
   }
 }
 
+const VIRTUAL_IFACE_RE =
+  /vethernet|virtualbox|vmware|hyper-v|wsl|loopback|docker|vbox|tap-windows|bluetooth/i;
+
+function isPrivateIPv4(ip) {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return false;
+  const [a, b] = parts;
+  if (a === 10) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
+/**
+ * Pick this PC's LAN IPv4 so tablets on the same Wi‑Fi can open the app.
+ * No client config — we choose a private, non-internal address and skip
+ * common virtual/VPN adapters when possible.
+ */
+function detectLanIPv4() {
+  const nets = networkInterfaces();
+  const privatePreferred = [];
+  const other = [];
+
+  for (const name of Object.keys(nets).sort()) {
+    if (VIRTUAL_IFACE_RE.test(name)) continue;
+    for (const net of nets[name] ?? []) {
+      const family = net.family === "IPv4" || net.family === 4;
+      if (!family || net.internal || !net.address) continue;
+      if (net.address.startsWith("169.254.")) continue; // link-local
+      const entry = { name, address: net.address };
+      if (isPrivateIPv4(net.address)) privatePreferred.push(entry);
+      else other.push(entry);
+    }
+  }
+
+  return privatePreferred[0]?.address ?? other[0]?.address ?? null;
+}
+
+function readPackagedAppVersion() {
+  try {
+    const pkgPath = path.join(APP_DIR, "package.json");
+    if (!existsSync(pkgPath)) return null;
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+    return typeof pkg.version === "string" && pkg.version.trim()
+      ? pkg.version.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function startServer() {
-  console.log("\nStarting application server...");
-  const port = process.env.PORT || "3000";
-  const hostname = ensureFriendlyHostname(readHostnameSlug());
+  fileLog("INFO", "Starting application server...");
+  const rawPort = process.env.PORT || "3000";
+  const port = /^\d+$/.test(String(rawPort)) ? String(rawPort) : "3000";
+  // Optional PC-only nicety (hosts file). Tablets always use the LAN IP.
+  ensureFriendlyHostname(readHostnameSlug());
+  const lanIp = detectLanIPv4();
+  // Public URL for browsers + Auth.js redirects. Prefer LAN IP so tablets
+  // and the PC share one working address. Fall back to localhost offline.
+  const publicHost = lanIp || "localhost";
+  const publicUrl = `http://${publicHost}:${port}`;
+  const appVersion = readPackagedAppVersion();
+
   const env = {
     ...process.env,
-    DATABASE_URL: `file:${DB_PATH}`,
+    DATABASE_URL: sqliteDatabaseUrl(),
     LICENSE_FILE_PATH: LICENSE_PATH,
     PORT: port,
-    HOSTNAME: "127.0.0.1",
+    // Listen on all interfaces so tablets on the same LAN can connect.
+    HOSTNAME: "0.0.0.0",
     NODE_ENV: "production",
-    // Auth.js builds redirect URLs (e.g. the /login bounce) from this, not
-    // from the incoming request's Host header — without it, every redirect
-    // silently rewrites back to localhost regardless of what hostname the
-    // browser was actually opened at.
-    AUTH_URL: `http://${hostname}:${port}`,
+    // Auth.js requires this in production — without it you get a generic
+    // "Server error" page instead of login.
+    AUTH_SECRET: ensureAuthSecret(),
+    // Auth.js builds redirect URLs from this. Must be the LAN URL (not
+    // localhost) or tablet login redirects break.
+    AUTH_URL: publicUrl,
+    MES_DATA_DIR: DATA_DIR,
+    MES_LOG_DIR: LOGS_DIR,
+    ...(appVersion ? { MES_APP_VERSION: appVersion } : {}),
   };
 
   const child = spawn(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
 
-  waitForServerReady(Number(port), () => {
-    const url = `http://${hostname}:${port}`;
-    console.log(`\nOpening ${url} in your browser...`);
-    openBrowser(url);
+  waitForServerReady(Number(port), publicUrl, () => {
+    fileLog("INFO", `App is ready at ${publicUrl}`);
+    console.log("\n============================================");
+    console.log(" App is ready");
+    console.log("============================================");
+    if (lanIp) {
+      console.log(`  This PC / tablets (same Wi-Fi):  ${publicUrl}`);
+      console.log();
+      console.log("  On a tablet or phone connected to the SAME Wi-Fi / network,");
+      console.log("  open that address in the browser. No extra setup needed.");
+      console.log("  If Windows asks to allow network access, choose Allow.");
+    } else {
+      console.log(`  This PC only (no LAN IP detected):  ${publicUrl}`);
+      console.log();
+      console.log("  Connect this PC to Wi-Fi / Ethernet, then restart launcher.exe");
+      console.log("  to get a tablet address automatically.");
+    }
+    console.log(`  Support logs:  ${LOGS_DIR}`);
+    console.log("============================================\n");
+    console.log(`Opening ${publicUrl} in your browser...`);
+    openBrowser(publicUrl);
   });
 
   child.on("exit", (code) => {
+    fileLog("INFO", `Server process exited with code ${code ?? 0}`);
     process.exit(code ?? 0);
   });
 }
@@ -394,7 +618,10 @@ async function main() {
   }
 
   await ensureLicense();
-  ensureDatabase();
+  if (!ensureDatabase()) {
+    promptEnterToExit(1);
+    return;
+  }
   console.log("\nYour browser will open automatically once the app is ready.");
   console.log("Keep this window open while using the app. Close it to stop the app.\n");
   startServer();

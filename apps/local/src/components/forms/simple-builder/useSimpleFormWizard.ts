@@ -276,7 +276,7 @@ export function useSimpleFormWizard() {
       });
       setSaving(false);
 
-      if (!result.success || !result.data) {
+      if (!result.success) {
         toast.error(result.error ?? "Failed to create form");
         return;
       }
