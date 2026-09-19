@@ -38,6 +38,12 @@ enum SubmissionStatus {
   CANCELLED
 }
 
+/// Production-day lifecycle for Management Board (separate from review status).
+enum LifecycleStatus {
+  ACTIVE
+  ARCHIVED
+}
+
 enum PersonnelCategory {
   SUPERVISOR
   MANAGER
@@ -67,6 +73,7 @@ model User {
   createdSubmissions  FormSubmission[]  @relation("SubmissionCreatedBy")
   updatedSubmissions  FormSubmission[]  @relation("SubmissionUpdatedBy")
   auditLogs           AuditLog[]
+  devices             Device[]
 }
 
 model Form {
@@ -170,13 +177,20 @@ model FieldValidationRule {
 }
 
 model FormSubmission {
-  id            String           @id @default(cuid())
-  formVersionId String
-  status        SubmissionStatus @default(PENDING)
-  createdBy     String
-  createdAt     DateTime         @default(now())
-  updatedBy     String
-  updatedAt     DateTime         @updatedAt
+  id                String            @id @default(cuid())
+  formVersionId     String
+  status            SubmissionStatus  @default(PENDING)
+  /// Production-day key (YYYY-MM-DD, 06:00 boundary). Set for Management Board.
+  productionDayKey  String?
+  /// ACTIVE = current production-day board; ARCHIVED = historical. Null for non-board forms.
+  lifecycleStatus   LifecycleStatus?
+  /// Optional line identity (mirrors Device.lineCode). Null = default/single-line v1.
+  /// Reserved so multi-line ACTIVE boards can be unique on (user, day, line) later.
+  productionLineKey String?
+  createdBy         String
+  createdAt         DateTime          @default(now())
+  updatedBy         String
+  updatedAt         DateTime          @updatedAt
 
   formVersion FormVersion       @relation(fields: [formVersionId], references: [id])
   creator     User              @relation("SubmissionCreatedBy", fields: [createdBy], references: [id])
@@ -186,6 +200,9 @@ model FormSubmission {
   @@index([formVersionId])
   @@index([createdBy])
   @@index([status])
+  @@index([productionDayKey])
+  @@index([lifecycleStatus])
+  @@index([createdBy, productionDayKey, productionLineKey])
 }
 
 model SubmissionValue {
@@ -236,4 +253,45 @@ model PersonnelName {
 
   @@unique([category, name])
   @@index([category])
+}
+
+/// Edge device (e.g. Raspberry Pi) that reports finished-product counts.
+model Device {
+  id          String    @id @default(cuid())
+  deviceCode  String    @unique
+  name        String
+  ownerUserId String
+  lineCode    String?
+  tokenHash   String
+  isActive    Boolean   @default(true)
+  lastSeenAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  owner  User                   @relation(fields: [ownerUserId], references: [id])
+  events ProductionCountEvent[]
+
+  @@index([ownerUserId])
+  @@index([isActive])
+}
+
+/// Idempotent production-count audit log. Actual Qty lives on Management Board SubmissionValues.
+model ProductionCountEvent {
+  id               String   @id @default(cuid())
+  deviceId         String
+  eventId          String
+  quantity         Int
+  occurredAt       DateTime
+  productionDayKey String
+  slotLabel        String
+  submissionId     String
+  acceptedQuantity Int
+  createdAt        DateTime @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, eventId])
+  @@index([productionDayKey])
+  @@index([submissionId])
+  @@index([deviceId])
 }

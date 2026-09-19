@@ -1,6 +1,8 @@
 import { AlertTriangle, ClipboardCheck, Target } from "lucide-react";
 import type { getAdminDashboardStats } from "@/lib/services/dashboard.service";
+import { CounterActivityFeed } from "@/components/dashboard/CounterActivityFeed";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
+import { ProductionCountersPanel } from "@/components/dashboard/ProductionCountersPanel";
 import { RecentActivityFeed } from "@/components/dashboard/RecentActivityFeed";
 import { StatCard } from "@/components/dashboard/StatCard";
 
@@ -48,9 +50,18 @@ export function AdminDashboard({ stats }: AdminDashboardProps) {
         />
       </div>
 
-      <DashboardCard title="Recent Activity">
-        <RecentActivityFeed items={stats.recentActivity} />
+      <DashboardCard title="Production Counters">
+        <ProductionCountersPanel counters={stats.productionCounters} />
       </DashboardCard>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <DashboardCard title="Recent Counter Activity">
+          <CounterActivityFeed items={stats.counterActivity} />
+        </DashboardCard>
+        <DashboardCard title="Recent Form Updates">
+          <RecentActivityFeed items={stats.formActivity} />
+        </DashboardCard>
+      </div>
     </div>
   );
 }

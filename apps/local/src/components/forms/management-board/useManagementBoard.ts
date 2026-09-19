@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, useWatch, type Resolver } from "react-hook-form";
+import { useForm, useFormState, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -13,6 +13,10 @@ import {
   createSubmissionAction,
   updateSubmissionAction,
 } from "@/lib/actions/submission.actions";
+import {
+  getActiveManagementBoardLiveSnapshotAction,
+  type ActiveManagementBoardLiveSnapshot,
+} from "@/lib/actions/management-board-live.actions";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import { notifyAssemblyPacketRefresh } from "@/lib/utils/assembly-packet-refresh";
 import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
@@ -30,6 +34,29 @@ import {
   isNumberSlotField,
   type SlotFieldKey,
 } from "@/lib/constants/management-board";
+import {
+  calcShiftSlotsClean,
+  sumGrandTotals,
+  type GrandTotals,
+} from "@/lib/management-board/slot-calculations";
+
+const LIVE_POLL_MS = 4000;
+
+export type BoardSaveStatus =
+  | { kind: "saving" }
+  | { kind: "unsaved" }
+  | { kind: "saved"; at?: Date }
+  | { kind: "idle" };
+
+export type ProductionCounterStatus = {
+  deviceCode: string | null;
+  lastSeenAt: string | null;
+  label: string;
+  detail: string | null;
+};
+
+export type { GrandTotals };
+export type { FormFieldRef };
 
 const SLOT_COUNT = 12;
 
@@ -68,7 +95,14 @@ const managementBoardSchema = z.object({
 export type ManagementBoardFormValues = z.infer<typeof managementBoardSchema>;
 export type SlotRowValues = ManagementBoardFormValues["shift1Slots"][number];
 
-export type { FormFieldRef };
+const PI_OWNED_SLOT_KEYS: (keyof SlotRowValues)[] = [
+  "actualQty",
+  "actualSum",
+  "difference",
+  "differenceSum",
+];
+
+export type { DedicatedFormEditProps };
 
 type UseManagementBoardProps = {
   formId: string;
@@ -185,51 +219,6 @@ export function hydrateManagementBoardValues(
   };
 }
 
-function toNumber(value: number | string | "" | undefined): number {
-  if (value === "" || value === undefined) return 0;
-  const num = Number(value);
-  return Number.isNaN(num) ? 0 : num;
-}
-
-function hasNumberInput(value: number | "" | undefined): boolean {
-  return value !== "" && value !== undefined;
-}
-
-function calcShiftSlotsClean(rows: SlotRowValues[]): SlotRowValues[] {
-  let runningPlan = 0;
-  let runningActual = 0;
-
-  return rows.map((row) => {
-    const planQty = toNumber(row.planQty);
-    const actualQty = toNumber(row.actualQty);
-    const hasPlan = hasNumberInput(row.planQty);
-    const hasActual = hasNumberInput(row.actualQty);
-
-    if (hasPlan) runningPlan += planQty;
-    if (hasActual) runningActual += actualQty;
-
-    const hasDiffInput = hasPlan || hasActual;
-
-    return {
-      ...row,
-      planSum: hasPlan ? runningPlan : "",
-      actualSum: hasActual ? runningActual : "",
-      difference: hasDiffInput ? actualQty - planQty : "",
-      differenceSum: hasDiffInput ? runningActual - runningPlan : "",
-    };
-  });
-}
-
-export type GrandTotals = {
-  totalPlanQty: number;
-  totalPlanSum: number;
-  totalActualQty: number;
-  totalActualSum: number;
-  totalDifference: number;
-  totalDifferenceSum: number;
-  totalDefectiveQty: number;
-};
-
 export type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 export function slotFieldPath(
@@ -238,27 +227,6 @@ export function slotFieldPath(
   key: keyof SlotRowValues,
 ): `${ShiftKey}.${SlotIndex}.${keyof SlotRowValues & string}` {
   return `${shift}.${index}.${String(key)}` as `${ShiftKey}.${SlotIndex}.${keyof SlotRowValues & string}`;
-}
-
-function sumGrandTotals(
-  shift1: SlotRowValues[],
-  shift2: SlotRowValues[],
-): GrandTotals {
-  const all = [...shift1, ...shift2];
-  const totalPlanQty = all.reduce((sum, row) => sum + toNumber(row.planQty), 0);
-  const totalActualQty = all.reduce((sum, row) => sum + toNumber(row.actualQty), 0);
-  const totalDefectiveQty = all.reduce((sum, row) => sum + toNumber(row.defectiveQty), 0);
-  const totalDifference = totalActualQty - totalPlanQty;
-
-  return {
-    totalPlanQty,
-    totalPlanSum: totalPlanQty,
-    totalActualQty,
-    totalActualSum: totalActualQty,
-    totalDifference,
-    totalDifferenceSum: totalDifference,
-    totalDefectiveQty,
-  };
 }
 
 export function useManagementBoard({
@@ -271,6 +239,9 @@ export function useManagementBoard({
   initialValuesByLabel,
   backHref,
   statusOverride,
+  expectedUpdatedAt: initialExpectedUpdatedAt,
+  stayOnPageAfterSave = false,
+  lockProductionDate = false,
 }: UseManagementBoardProps) {
   const router = useRouter();
   const isEditMode = mode === "edit";
@@ -278,12 +249,35 @@ export function useManagementBoard({
   const isHydratedMode = isEditMode || isViewMode;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(
+    stayOnPageAfterSave && initialExpectedUpdatedAt
+      ? new Date(initialExpectedUpdatedAt)
+      : null,
+  );
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState<string | undefined>(
+    initialExpectedUpdatedAt,
+  );
+  const [counterStatus, setCounterStatus] = useState<ProductionCounterStatus | null>(
+    null,
+  );
+  /** Assembly ACTIVE board: start read-only until operator clicks Edit. */
+  const [boardUiMode, setBoardUiMode] = useState<"view" | "edit">(
+    stayOnPageAfterSave ? "view" : "edit",
+  );
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
   const [duplicateSubmissionId, setDuplicateSubmissionId] = useState<string | null>(
     null,
   );
   const skipDuplicateCheckRef = useRef(false);
   const pendingCreateValuesRef = useRef<ManagementBoardFormValues | null>(null);
+  const expectedUpdatedAtRef = useRef(expectedUpdatedAt);
+  const justSavedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editSnapshotRef = useRef<ManagementBoardFormValues | null>(null);
+
+  useEffect(() => {
+    expectedUpdatedAtRef.current = expectedUpdatedAt;
+  }, [expectedUpdatedAt]);
 
   const fieldIdByLabel = useMemo(
     () => new Map(fields.map((field) => [field.label, field.id])),
@@ -307,12 +301,18 @@ export function useManagementBoard({
   const watchedShift2 = useWatch({ control: form.control, name: "shift2Slots" });
 
   const computedShift1 = useMemo(
-    () => calcShiftSlotsClean((watchedShift1 ?? []).map((row) => row ?? emptySlotRow())),
+    () =>
+      calcShiftSlotsClean(
+        (watchedShift1 ?? []).map((row) => row ?? emptySlotRow()),
+      ) as SlotRowValues[],
     [watchedShift1],
   );
 
   const computedShift2 = useMemo(
-    () => calcShiftSlotsClean((watchedShift2 ?? []).map((row) => row ?? emptySlotRow())),
+    () =>
+      calcShiftSlotsClean(
+        (watchedShift2 ?? []).map((row) => row ?? emptySlotRow()),
+      ) as SlotRowValues[],
     [watchedShift2],
   );
 
@@ -322,6 +322,8 @@ export function useManagementBoard({
   );
 
   useEffect(() => {
+    // On ACTIVE Assembly board, derived fields must not flip isDirty (Pi poll + calcs).
+    const markDirty = !stayOnPageAfterSave;
     const syncShift = (shift: ShiftKey, computed: SlotRowValues[]) => {
       const current = form.getValues(shift);
       computed.forEach((row, index) => {
@@ -334,16 +336,16 @@ export function useManagementBoard({
           cur.differenceSum !== row.differenceSum
         ) {
           form.setValue(slotFieldPath(shift, slotIndex, "planSum"), row.planSum, {
-            shouldDirty: true,
+            shouldDirty: markDirty,
           });
           form.setValue(slotFieldPath(shift, slotIndex, "actualSum"), row.actualSum, {
-            shouldDirty: true,
+            shouldDirty: markDirty,
           });
           form.setValue(slotFieldPath(shift, slotIndex, "difference"), row.difference, {
-            shouldDirty: true,
+            shouldDirty: markDirty,
           });
           form.setValue(slotFieldPath(shift, slotIndex, "differenceSum"), row.differenceSum, {
-            shouldDirty: true,
+            shouldDirty: markDirty,
           });
         }
       });
@@ -351,7 +353,111 @@ export function useManagementBoard({
 
     syncShift("shift1Slots", computedShift1);
     syncShift("shift2Slots", computedShift2);
-  }, [computedShift1, computedShift2, form]);
+  }, [computedShift1, computedShift2, form, stayOnPageAfterSave]);
+
+  const applyPiOwnedActualsFromLabels = useCallback(
+    (byLabel: Record<string, string>) => {
+      const hydrated = hydrateManagementBoardValues(byLabel);
+      const applyShift = (shift: ShiftKey, rows: SlotRowValues[]) => {
+        rows.forEach((row, index) => {
+          const slotIndex = index as SlotIndex;
+          for (const key of PI_OWNED_SLOT_KEYS) {
+            form.resetField(slotFieldPath(shift, slotIndex, key), {
+              defaultValue: row[key] as never,
+            });
+          }
+        });
+      };
+      applyShift("shift1Slots", hydrated.shift1Slots);
+      applyShift("shift2Slots", hydrated.shift2Slots);
+    },
+    [form],
+  );
+
+  const updateCounterFromSnapshot = useCallback(
+    (snapshot: ActiveManagementBoardLiveSnapshot) => {
+      const lastSeenAt = snapshot.device?.lastSeenAt ?? null;
+      if (!snapshot.device) {
+        setCounterStatus({
+          deviceCode: null,
+          lastSeenAt: null,
+          label: "Production Counter: No device registered",
+          detail: null,
+        });
+        return;
+      }
+      if (!lastSeenAt) {
+        setCounterStatus({
+          deviceCode: snapshot.device.deviceCode,
+          lastSeenAt: null,
+          label: "Production Counter: No recent counts",
+          detail: snapshot.device.deviceCode,
+        });
+        return;
+      }
+      const timeLabel = new Date(lastSeenAt).toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setCounterStatus({
+        deviceCode: snapshot.device.deviceCode,
+        lastSeenAt,
+        label: "Production Counter: Last update",
+        detail: timeLabel,
+      });
+    },
+    [],
+  );
+
+  // Poll ACTIVE board so Pi Actual Qty appears without a full browser refresh.
+  // Runs in Assembly view and edit UI modes (stayOnPageAfterSave).
+  useEffect(() => {
+    if (!stayOnPageAfterSave) return;
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      inFlight = true;
+      try {
+        const result = await getActiveManagementBoardLiveSnapshotAction();
+        if (cancelled || !result.success || !result.data) return;
+        const snapshot = result.data;
+        updateCounterFromSnapshot(snapshot);
+
+        const remoteUpdatedAt = snapshot.updatedAt;
+        const localUpdatedAt = expectedUpdatedAtRef.current;
+        if (localUpdatedAt && remoteUpdatedAt === localUpdatedAt) return;
+
+        applyPiOwnedActualsFromLabels(snapshot.valuesByLabel);
+        setExpectedUpdatedAt(remoteUpdatedAt);
+        expectedUpdatedAtRef.current = remoteUpdatedAt;
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void poll();
+    const id = setInterval(() => {
+      void poll();
+    }, LIVE_POLL_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [stayOnPageAfterSave, applyPiOwnedActualsFromLabels, updateCounterFromSnapshot]);
 
   const mapToSubmissionValues = useCallback(
     (values: ManagementBoardFormValues) => {
@@ -415,7 +521,7 @@ export function useManagementBoard({
         slots: SlotRowValues[],
         slotLabels: readonly string[],
       ) => {
-        const calculatedRows = calcShiftSlotsClean(slots);
+        const calculatedRows = calcShiftSlotsClean(slots) as SlotRowValues[];
         calculatedRows.forEach((slot, slotIndex) => {
           const slotLabel = slotLabels[slotIndex];
           for (const fieldKey of SLOT_FIELDS) {
@@ -489,6 +595,7 @@ export function useManagementBoard({
 
   const handleSubmit = form.handleSubmit(async (values) => {
     if (isViewMode) return;
+    if (stayOnPageAfterSave && boardUiMode !== "edit") return;
     setIsSubmitting(true);
     try {
       const submissionValues = mapToSubmissionValues(values);
@@ -505,6 +612,9 @@ export function useManagementBoard({
         const result = await updateSubmissionAction(submissionId, formId, {
           status,
           values: submissionValues,
+          ...(expectedUpdatedAt
+            ? { expectedUpdatedAt }
+            : {}),
         });
 
         if (!result.success) {
@@ -512,8 +622,27 @@ export function useManagementBoard({
           return;
         }
 
-        toast.success("Record updated");
-        router.push(backHref ?? `/records/${submissionId}`);
+        if (result.data?.updatedAt) {
+          const nextUpdatedAt = new Date(result.data.updatedAt).toISOString();
+          setExpectedUpdatedAt(nextUpdatedAt);
+          expectedUpdatedAtRef.current = nextUpdatedAt;
+        }
+
+        if (stayOnPageAfterSave) {
+          const savedValues = form.getValues();
+          form.reset(savedValues);
+          editSnapshotRef.current = structuredClone(savedValues);
+          setBoardUiMode("view");
+          const savedAt = new Date();
+          setLastSavedAt(savedAt);
+          setJustSaved(true);
+          if (justSavedTimeoutRef.current) clearTimeout(justSavedTimeoutRef.current);
+          justSavedTimeoutRef.current = setTimeout(() => setJustSaved(false), 2000);
+          toast.success("Saved");
+        } else {
+          toast.success("Record updated");
+          router.push(backHref ?? `/records/${submissionId}`);
+        }
         return;
       }
 
@@ -561,6 +690,23 @@ export function useManagementBoard({
       setIsSubmitting(false);
     }
   }, [createSubmission, form]);
+
+  const enterBoardEdit = useCallback(() => {
+    if (!stayOnPageAfterSave) return;
+    editSnapshotRef.current = structuredClone(form.getValues());
+    setBoardUiMode("edit");
+  }, [form, stayOnPageAfterSave]);
+
+  const cancelBoardEdit = useCallback(() => {
+    if (!stayOnPageAfterSave) return;
+    const snapshot = editSnapshotRef.current;
+    if (snapshot) {
+      form.reset(snapshot);
+    } else {
+      form.reset(form.getValues());
+    }
+    setBoardUiMode("view");
+  }, [form, stayOnPageAfterSave]);
 
   const resetForAnother = useCallback(() => {
     form.reset(buildDefaultValues());
@@ -613,6 +759,38 @@ export function useManagementBoard({
     };
   }, [form, formId, isHydratedMode]);
 
+  useEffect(() => {
+    return () => {
+      if (justSavedTimeoutRef.current) clearTimeout(justSavedTimeoutRef.current);
+    };
+  }, []);
+
+  const { isDirty } = useFormState({ control: form.control });
+
+  const fieldsReadOnly =
+    isViewMode || (stayOnPageAfterSave && boardUiMode === "view");
+
+  const boardSaveStatus: BoardSaveStatus = useMemo(() => {
+    if (!stayOnPageAfterSave) return { kind: "idle" };
+    if (isSubmitting) return { kind: "saving" };
+    if (boardUiMode === "edit" && isDirty) return { kind: "unsaved" };
+    return { kind: "saved", at: lastSavedAt ?? undefined };
+  }, [stayOnPageAfterSave, isSubmitting, boardUiMode, isDirty, lastSavedAt]);
+
+  const saveButtonLabel = useMemo(() => {
+    if (isSubmitting) {
+      return isEditMode ? "Saving..." : "Submitting...";
+    }
+    if (isEditMode) {
+      if (stayOnPageAfterSave) {
+        if (justSaved) return "Saved";
+        return "Save Changes";
+      }
+      return "Save Changes";
+    }
+    return "Submit";
+  }, [isSubmitting, isEditMode, stayOnPageAfterSave, justSaved]);
+
   return {
     form,
     computedShift1,
@@ -622,8 +800,17 @@ export function useManagementBoard({
     isSuccess,
     isEditMode,
     isViewMode,
+    fieldsReadOnly,
+    boardUiMode,
+    lockProductionDate,
+    stayOnPageAfterSave,
+    boardSaveStatus,
+    counterStatus,
+    saveButtonLabel,
     handleSubmit,
     handleSaveDraft,
+    enterBoardEdit,
+    cancelBoardEdit,
     resetForAnother,
     duplicateDialogOpen,
     setDuplicateDialogOpen,

@@ -12,6 +12,8 @@ import {
   hasFormDraft,
   hasFormSubmittedInSession,
 } from "@/lib/utils/form-draft-keys";
+import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +36,8 @@ interface DepartmentGroupPanelProps {
   workerNames?: string[];
   nurseNames?: string[];
   pcrShiftPrefill?: PCRAssemblyShiftPrefill | null;
+  /** When set, Management Board tab opens this ACTIVE board in save mode. */
+  managementBoardEdit?: DedicatedFormEditProps | null;
 }
 
 function TabStatusDot({ submitted, hasDraft }: { submitted: boolean; hasDraft: boolean }) {
@@ -66,6 +70,7 @@ export function DepartmentGroupPanel({
   workerNames = [],
   nurseNames = [],
   pcrShiftPrefill = null,
+  managementBoardEdit = null,
 }: DepartmentGroupPanelProps) {
   const [activeFormId, setActiveFormId] = useState(forms[0]?.id ?? "");
   const [statusTick, setStatusTick] = useState(0);
@@ -128,6 +133,14 @@ export function DepartmentGroupPanel({
 
   if (forms.length === 0) return null;
 
+  const activeForm = forms.find((form) => form.id === activeFormId);
+  const isActiveManagementBoard =
+    Boolean(managementBoardEdit) &&
+    activeForm?.name === MANAGEMENT_BOARD_FORM_NAME;
+  // ACTIVE board chrome uses "Board status" inside ManagementBoardForm; keep
+  // session draft/submitted legend for companion forms (and Molding).
+  const showSessionStatusLegend = !isActiveManagementBoard;
+
   return (
     <section>
       {showHeader ? (
@@ -135,7 +148,7 @@ export function DepartmentGroupPanel({
       ) : null}
 
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
-        <FormTabStatusLegend />
+        {showSessionStatusLegend ? <FormTabStatusLegend /> : null}
         <div
           className={cn(
             "flex gap-1 overflow-x-auto border-b border-gray-200 bg-white px-4 pt-3 dark:border-gray-700 dark:bg-gray-900",
@@ -145,6 +158,9 @@ export function DepartmentGroupPanel({
           {forms.map((form, index) => {
             const isActive = activeFormId === form.id;
             const status = tabStatuses[index];
+            const skipSessionDot =
+              Boolean(managementBoardEdit) &&
+              form.name === MANAGEMENT_BOARD_FORM_NAME;
             return (
               <button
                 key={form.id}
@@ -158,7 +174,7 @@ export function DepartmentGroupPanel({
                 )}
               >
                 <span>{getFormTabLabel(form.name, compactTabs)}</span>
-                {status ? (
+                {!skipSessionDot && status ? (
                   <TabStatusDot submitted={status.submitted} hasDraft={status.hasDraft} />
                 ) : null}
               </button>
@@ -184,6 +200,9 @@ export function DepartmentGroupPanel({
                 workerNames={workerNames}
                 nurseNames={nurseNames}
                 pcrShiftPrefill={pcrShiftPrefill}
+                {...(form.name === MANAGEMENT_BOARD_FORM_NAME && managementBoardEdit
+                  ? managementBoardEdit
+                  : {})}
               />
             </div>
           ))}

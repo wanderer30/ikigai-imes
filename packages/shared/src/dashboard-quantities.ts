@@ -1,5 +1,75 @@
 export const PRODUCTION_DAY_START_HOUR = 6;
 
+/**
+ * Fixed plant timezone for production-day and slot wall-clock math.
+ * Asia/Manila is permanently UTC+8 (no DST).
+ */
+export const PRODUCTION_TIMEZONE = "Asia/Manila";
+
+/** Manila is UTC+8 with no daylight saving. */
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+export type ProductionWallClock = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+/**
+ * Calendar + clock parts of an instant in Asia/Manila.
+ * Independent of the MES host OS timezone.
+ */
+export function getProductionWallClock(date: Date): ProductionWallClock {
+  // Shift instant into Manila "UTC face" then read UTC getters.
+  const manilaAsUtc = new Date(date.getTime() + MANILA_OFFSET_MS);
+  return {
+    year: manilaAsUtc.getUTCFullYear(),
+    month: manilaAsUtc.getUTCMonth() + 1,
+    day: manilaAsUtc.getUTCDate(),
+    hour: manilaAsUtc.getUTCHours(),
+    minute: manilaAsUtc.getUTCMinutes(),
+    second: manilaAsUtc.getUTCSeconds(),
+  };
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function manilaDateKey(year: number, month: number, day: number): string {
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+/** Instant for Asia/Manila wall-clock (stored as UTC DateTime). */
+export function manilaWallTimeToUtcDate(
+  year: number,
+  month: number,
+  day: number,
+  hour = 0,
+  minute = 0,
+  second = 0,
+  ms = 0,
+): Date {
+  return new Date(
+    Date.UTC(year, month - 1, day, hour, minute, second, ms) - MANILA_OFFSET_MS,
+  );
+}
+
+function addCalendarDays(
+  year: number,
+  month: number,
+  day: number,
+  deltaDays: number,
+): { year: number; month: number; day: number } {
+  const mid = manilaWallTimeToUtcDate(year, month, day, 12, 0, 0, 0);
+  mid.setUTCDate(mid.getUTCDate() + deltaDays);
+  const parts = getProductionWallClock(mid);
+  return { year: parts.year, month: parts.month, day: parts.day };
+}
+
 export const PLANNED_FIELD_SUFFIXES = [
   "Plan Quantity",
   "Plan RH Qty",
@@ -43,6 +113,7 @@ export type SubmissionValueRow = {
   field: { label: string };
 };
 
+/** Server-local calendar date (YYYY-MM-DD). Not used for production-day math. */
 export function getLocalDateKey(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -50,26 +121,39 @@ export function getLocalDateKey(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-/** Production day key — shifts at 6:00 AM (before 6 AM counts as previous day). */
+/**
+ * Production day key in Asia/Manila.
+ * Boundary is 06:00 Asia/Manila — before 06:00 belongs to the previous day.
+ * Independent of the MES host OS timezone.
+ */
 export function getProductionDayKey(date = new Date()): string {
-  const adjusted = new Date(date);
-  if (adjusted.getHours() < PRODUCTION_DAY_START_HOUR) {
-    adjusted.setDate(adjusted.getDate() - 1);
+  const wall = getProductionWallClock(date);
+  if (wall.hour < PRODUCTION_DAY_START_HOUR) {
+    const prev = addCalendarDays(wall.year, wall.month, wall.day, -1);
+    return manilaDateKey(prev.year, prev.month, prev.day);
   }
-  return getLocalDateKey(adjusted);
+  return manilaDateKey(wall.year, wall.month, wall.day);
 }
 
+/** Start of the production day (06:00 Asia/Manila) as a UTC Date. */
 export function getProductionDayStart(reference = new Date()): Date {
   const key = getProductionDayKey(reference);
   const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, m - 1, d, PRODUCTION_DAY_START_HOUR, 0, 0, 0);
+  return manilaWallTimeToUtcDate(
+    y!,
+    m!,
+    d!,
+    PRODUCTION_DAY_START_HOUR,
+    0,
+    0,
+    0,
+  );
 }
 
+/** End of the production day (05:59:59.999 next calendar morning Asia/Manila). */
 export function getProductionDayEnd(reference = new Date()): Date {
-  const end = getProductionDayStart(reference);
-  end.setDate(end.getDate() + 1);
-  end.setMilliseconds(-1);
-  return end;
+  const start = getProductionDayStart(reference);
+  return new Date(start.getTime() + 24 * 60 * 60 * 1000 - 1);
 }
 
 export function fieldMatchesSuffix(label: string, suffix: string): boolean {
@@ -151,9 +235,15 @@ export function isSubmissionForProductionDay(
 
   const [y, m, d] = productionDayKey.split("-").map(Number);
   if (!y || !m || !d) return false;
-  const start = new Date(y, m - 1, d, PRODUCTION_DAY_START_HOUR, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  end.setMilliseconds(-1);
+  const start = manilaWallTimeToUtcDate(
+    y,
+    m,
+    d,
+    PRODUCTION_DAY_START_HOUR,
+    0,
+    0,
+    0,
+  );
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000 - 1);
   return createdAt >= start && createdAt <= end;
 }

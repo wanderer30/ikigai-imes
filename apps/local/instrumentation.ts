@@ -30,6 +30,15 @@ export async function register() {
       // Do not exit — launcher owns migrate/fail-loud for packaged runs.
     }
 
+    try {
+      const { startMesMdnsAdvertise } = await import("@/lib/mdns-advertise");
+      await startMesMdnsAdvertise();
+    } catch (error) {
+      log.error("mDNS bootstrap failed", {
+        err: error instanceof Error ? error : { message: String(error) },
+      });
+    }
+
     if (process.env.NODE_ENV === "production") {
       const { verifyLicenseOrExit } = await import("@/lib/license");
       verifyLicenseOrExit();

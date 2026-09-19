@@ -11,7 +11,9 @@ export const authConfig = {
     authorized({ auth, request }) {
       const { pathname } = request.nextUrl;
       const isPublic =
-        pathname === "/login" || pathname.startsWith("/api/auth");
+        pathname === "/login" ||
+        pathname.startsWith("/api/auth") ||
+        pathname.startsWith("/api/devices");
 
       // Require a real user (JWT may be present but cleared after deactivate)
       if (!auth?.user && !isPublic) {

@@ -14,6 +14,8 @@ export const createSubmissionSchema = z.object({
 export const updateSubmissionSchema = z.object({
   status: z.nativeEnum(SubmissionStatus),
   values: z.array(submissionValueSchema),
+  /** ISO timestamp of FormSubmission.updatedAt when the form was loaded. */
+  expectedUpdatedAt: z.string().min(1).optional(),
 });
 
 export const submissionQuerySchema = z.object({
@@ -29,6 +31,9 @@ export const submissionFiltersSchema = submissionQuerySchema.extend({
   formId: z.string().optional(),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
+  /** Filter by Management Board production-day key (YYYY-MM-DD). */
+  productionDayKey: z.string().optional(),
+  lifecycleStatus: z.enum(["ACTIVE", "ARCHIVED"]).optional(),
 });
 
 export type CreateSubmissionInput = z.infer<typeof createSubmissionSchema>;

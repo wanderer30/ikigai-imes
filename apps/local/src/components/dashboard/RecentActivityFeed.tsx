@@ -22,7 +22,7 @@ export function RecentActivityFeed({ items }: RecentActivityFeedProps) {
   if (items.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        No recent activity
+        No recent form updates
       </p>
     );
   }

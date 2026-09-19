@@ -1,12 +1,16 @@
-import { UserRole } from "@prisma/client";
+import { LifecycleStatus, UserRole } from "@prisma/client";
 import {
   aggregateQuantitiesFromValues,
   getProductionDayKey,
   getProductionDayStart,
   isSubmissionForProductionDay,
 } from "@mes/shared";
-import { AUDIT_ACTION_LABELS } from "@/lib/constants/audit-actions";
+import { AuditAction, AUDIT_ACTION_LABELS } from "@/lib/constants/audit-actions";
+import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
 import { db } from "@/lib/db";
+
+/** Consider device "Receiving Data" if a successful count arrived within this window. */
+const RECEIVING_DATA_MS = 15 * 60 * 1000;
 
 export type ActivityItem = {
   id: string;
@@ -24,6 +28,32 @@ export type DailyProductionTotals = {
   defectiveQty: number;
 };
 
+export type ProductionCounterStatusKind =
+  | "receiving"
+  | "stale"
+  | "none";
+
+export type ProductionCounterItem = {
+  id: string;
+  deviceCode: string;
+  name: string;
+  lineCode: string | null;
+  lastSeenAt: Date | null;
+  statusKind: ProductionCounterStatusKind;
+  /** Today's ACTIVE Management Board Actual Qty for the device owner (0 if none). */
+  actualQty: number;
+};
+
+export type CounterActivityItem = {
+  id: string;
+  timestamp: Date;
+  deviceCode: string;
+  deviceName: string;
+  acceptedQuantity: number;
+  slotLabel: string;
+  submissionId: string;
+};
+
 async function getDailyProductionTotals(
   userId?: string,
 ): Promise<DailyProductionTotals> {
@@ -35,14 +65,20 @@ async function getDailyProductionTotals(
     where: {
       createdAt: { gte: fetchFrom },
       ...(userId ? { createdBy: userId } : {}),
+      NOT: { lifecycleStatus: LifecycleStatus.ARCHIVED },
     },
     select: {
       createdAt: true,
+      lifecycleStatus: true,
+      productionDayKey: true,
       values: {
         select: {
           value: true,
           field: { select: { label: true } },
         },
+      },
+      formVersion: {
+        select: { form: { select: { name: true } } },
       },
     },
   });
@@ -52,7 +88,27 @@ async function getDailyProductionTotals(
   let defectiveQty = 0;
 
   for (const submission of submissions) {
-    if (
+    const isMgmtBoard =
+      submission.formVersion.form.name === MANAGEMENT_BOARD_FORM_NAME;
+    // For Management Board prefer productionDayKey / ACTIVE; skip archived (already filtered).
+    if (isMgmtBoard) {
+      if (
+        submission.productionDayKey &&
+        submission.productionDayKey !== productionDayKey
+      ) {
+        continue;
+      }
+      if (
+        !submission.productionDayKey &&
+        !isSubmissionForProductionDay(
+          submission.values,
+          submission.createdAt,
+          productionDayKey,
+        )
+      ) {
+        continue;
+      }
+    } else if (
       !isSubmissionForProductionDay(
         submission.values,
         submission.createdAt,
@@ -61,6 +117,7 @@ async function getDailyProductionTotals(
     ) {
       continue;
     }
+
     const totals = aggregateQuantitiesFromValues(submission.values);
     plannedQty += totals.plannedQty;
     actualQty += totals.actualQty;
@@ -68,6 +125,140 @@ async function getDailyProductionTotals(
   }
 
   return { plannedQty, actualQty, defectiveQty };
+}
+
+/**
+ * Actual Qty for today's ACTIVE Management Board(s) owned by a specific user.
+ */
+async function getOwnerActiveBoardActualQty(ownerUserId: string): Promise<number> {
+  const productionDayKey = getProductionDayKey();
+  const fetchFrom = getProductionDayStart();
+  fetchFrom.setDate(fetchFrom.getDate() - 1);
+
+  const submissions = await db.formSubmission.findMany({
+    where: {
+      createdBy: ownerUserId,
+      createdAt: { gte: fetchFrom },
+      NOT: { lifecycleStatus: LifecycleStatus.ARCHIVED },
+      formVersion: { form: { name: MANAGEMENT_BOARD_FORM_NAME } },
+    },
+    select: {
+      createdAt: true,
+      productionDayKey: true,
+      lifecycleStatus: true,
+      values: {
+        select: {
+          value: true,
+          field: { select: { label: true } },
+        },
+      },
+    },
+  });
+
+  let actualQty = 0;
+  for (const submission of submissions) {
+    if (
+      submission.productionDayKey &&
+      submission.productionDayKey !== productionDayKey
+    ) {
+      continue;
+    }
+    if (
+      !submission.productionDayKey &&
+      !isSubmissionForProductionDay(
+        submission.values,
+        submission.createdAt,
+        productionDayKey,
+      )
+    ) {
+      continue;
+    }
+    if (
+      submission.lifecycleStatus &&
+      submission.lifecycleStatus !== LifecycleStatus.ACTIVE
+    ) {
+      continue;
+    }
+    actualQty += aggregateQuantitiesFromValues(submission.values).actualQty;
+  }
+  return actualQty;
+}
+
+function counterStatusKind(lastSeenAt: Date | null, now: Date): ProductionCounterStatusKind {
+  if (!lastSeenAt) return "none";
+  const age = now.getTime() - lastSeenAt.getTime();
+  if (age >= 0 && age <= RECEIVING_DATA_MS) return "receiving";
+  return "stale";
+}
+
+async function getProductionCounters(
+  ownerUserId?: string,
+): Promise<ProductionCounterItem[]> {
+  const now = new Date();
+  const devices = await db.device.findMany({
+    where: {
+      isActive: true,
+      ...(ownerUserId ? { ownerUserId } : {}),
+    },
+    orderBy: [{ lastSeenAt: "desc" }, { deviceCode: "asc" }],
+    select: {
+      id: true,
+      deviceCode: true,
+      name: true,
+      lineCode: true,
+      lastSeenAt: true,
+      ownerUserId: true,
+    },
+  });
+
+  const ownerIds = [...new Set(devices.map((d) => d.ownerUserId))];
+  const actualByOwner = new Map<string, number>();
+  await Promise.all(
+    ownerIds.map(async (id) => {
+      actualByOwner.set(id, await getOwnerActiveBoardActualQty(id));
+    }),
+  );
+
+  return devices.map((device) => ({
+    id: device.id,
+    deviceCode: device.deviceCode,
+    name: device.name,
+    lineCode: device.lineCode,
+    lastSeenAt: device.lastSeenAt,
+    statusKind: counterStatusKind(device.lastSeenAt, now),
+    actualQty: actualByOwner.get(device.ownerUserId) ?? 0,
+  }));
+}
+
+async function getCounterActivity(
+  limit = 10,
+  ownerUserId?: string,
+): Promise<CounterActivityItem[]> {
+  const events = await db.productionCountEvent.findMany({
+    where: ownerUserId
+      ? { device: { ownerUserId } }
+      : undefined,
+    orderBy: { occurredAt: "desc" },
+    take: limit,
+    select: {
+      id: true,
+      occurredAt: true,
+      acceptedQuantity: true,
+      slotLabel: true,
+      submissionId: true,
+      device: { select: { deviceCode: true, name: true } },
+    },
+  });
+
+  return events.map((event) => ({
+    id: event.id,
+    timestamp: event.occurredAt,
+    deviceCode: event.device.deviceCode,
+    deviceName: event.device.name,
+    acceptedQuantity: event.acceptedQuantity,
+    slotLabel: event.slotLabel,
+    submissionId: event.submissionId,
+  }));
 }
 
 function entityHref(entityType: string, entityId: string): string | undefined {
@@ -83,12 +274,21 @@ function entityHref(entityType: string, entityId: string): string | undefined {
   }
 }
 
-async function buildRecentActivityFromAudit(
+const FORM_ACTIVITY_EXCLUDED = [
+  AuditAction.DEVICE_PRODUCTION_COUNT,
+  AuditAction.USER_LOGIN,
+  AuditAction.USER_LOGOUT,
+] as const;
+
+async function buildFormActivityFromAudit(
   limit = 10,
   actorId?: string,
 ): Promise<ActivityItem[]> {
   const logs = await db.auditLog.findMany({
-    where: actorId ? { actorId } : undefined,
+    where: {
+      action: { notIn: [...FORM_ACTIVITY_EXCLUDED] },
+      ...(actorId ? { actorId } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -111,27 +311,37 @@ async function buildRecentActivityFromAudit(
 }
 
 export async function getAdminDashboardStats() {
-  const [dailyTotals, recentActivity] = await Promise.all([
-    getDailyProductionTotals(),
-    buildRecentActivityFromAudit(10),
-  ]);
+  const [dailyTotals, productionCounters, counterActivity, formActivity] =
+    await Promise.all([
+      getDailyProductionTotals(),
+      getProductionCounters(),
+      getCounterActivity(10),
+      buildFormActivityFromAudit(10),
+    ]);
 
   return {
     ...dailyTotals,
-    recentActivity,
+    productionCounters,
+    counterActivity,
+    formActivity,
     lastUpdated: new Date(),
   };
 }
 
 export async function getUserDashboardStats(userId: string) {
-  const [dailyTotals, recentActivity] = await Promise.all([
-    getDailyProductionTotals(userId),
-    buildRecentActivityFromAudit(10, userId),
-  ]);
+  const [dailyTotals, productionCounters, counterActivity, formActivity] =
+    await Promise.all([
+      getDailyProductionTotals(userId),
+      getProductionCounters(userId),
+      getCounterActivity(10, userId),
+      buildFormActivityFromAudit(10, userId),
+    ]);
 
   return {
     ...dailyTotals,
-    recentActivity,
+    productionCounters,
+    counterActivity,
+    formActivity,
     lastUpdated: new Date(),
   };
 }

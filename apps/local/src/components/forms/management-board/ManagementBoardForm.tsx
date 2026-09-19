@@ -162,13 +162,11 @@ function ShiftSlotRows({
             <td className={cn("p-1", borderClass)}>
               <ReadOnlyValue value={calc?.planSum} />
             </td>
-            <td className={cn("p-1", borderClass)}>
-              <input
-                type="number"
-                min={0}
-                className={cellInputClass}
-                {...register(slotFieldPath(shift, slotIndex, "actualQty"))}
-              />
+            <td
+              className={cn("p-1", borderClass)}
+              title="Actual quantity may be updated automatically by the production counter."
+            >
+              <ReadOnlyValue value={calc?.actualQty} />
             </td>
             <td className={cn("p-1", borderClass)}>
               <ReadOnlyValue value={calc?.actualSum} />
@@ -224,6 +222,9 @@ export function ManagementBoardForm({
   initialValuesByLabel,
   backHref,
   statusOverride,
+  expectedUpdatedAt,
+  stayOnPageAfterSave = false,
+  lockProductionDate = false,
 }: ManagementBoardFormProps) {
   const {
     form,
@@ -234,8 +235,15 @@ export function ManagementBoardForm({
     isSuccess,
     isEditMode,
     isViewMode,
+    fieldsReadOnly,
+    boardUiMode,
+    boardSaveStatus,
+    counterStatus,
+    saveButtonLabel,
     handleSubmit,
     handleSaveDraft,
+    enterBoardEdit,
+    cancelBoardEdit,
     resetForAnother,
     duplicateDialogOpen,
     setDuplicateDialogOpen,
@@ -251,6 +259,9 @@ export function ManagementBoardForm({
     initialValuesByLabel,
     backHref,
     statusOverride,
+    expectedUpdatedAt,
+    stayOnPageAfterSave,
+    lockProductionDate,
   });
 
   const {
@@ -261,6 +272,23 @@ export function ManagementBoardForm({
   } = form;
 
   const approvedBy = watch("approvedBy");
+
+  const boardStatusText = (() => {
+    if (boardSaveStatus.kind === "saving") return "Board status: Saving...";
+    if (boardSaveStatus.kind === "unsaved") return "Board status: Unsaved changes";
+    if (boardSaveStatus.kind === "saved") {
+      if (boardSaveStatus.at) {
+        const time = boardSaveStatus.at.toLocaleTimeString(undefined, {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+        return `Board status: Saved · ${time}`;
+      }
+      return "Board status: Saved";
+    }
+    return null;
+  })();
 
   if (isSuccess && !isViewMode) {
     return (
@@ -294,32 +322,87 @@ export function ManagementBoardForm({
           onSubmitAnother={confirmSubmitAnother}
         />
       ) : null}
-      <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          Production Management Board
-        </h1>
-        <div className="flex gap-2">
-          {!isEditMode && !isViewMode ? (
-            <Button type="button" variant="outline" onClick={handleSaveDraft}>
-              Save Draft
-            </Button>
-          ) : null}
-          <Button type="button" variant="outline" onClick={() => window.print()}>
-            <Printer className="mr-2 h-4 w-4" />
-            Print
-          </Button>
-          {!isViewMode ? (
-            <Button type="submit" form="management-board-form" disabled={isSubmitting}>
-              {isSubmitting
-                ? isEditMode
-                  ? "Saving..."
-                  : "Submitting..."
-                : isEditMode
-                  ? "Save Changes"
-                  : "Submit"}
-            </Button>
-          ) : null}
+      <div className="no-print sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <div className="flex items-center justify-between px-4 py-3">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+            Production Management Board
+          </h1>
+          <div className="flex gap-2">
+            {stayOnPageAfterSave ? (
+              <>
+                {boardUiMode === "view" ? (
+                  <Button type="button" onClick={enterBoardEdit}>
+                    Edit
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={cancelBoardEdit}
+                      disabled={isSubmitting}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      form="management-board-form"
+                      disabled={isSubmitting}
+                    >
+                      {saveButtonLabel}
+                    </Button>
+                  </>
+                )}
+                <Button type="button" variant="outline" onClick={() => window.print()}>
+                  <Printer className="mr-2 h-4 w-4" />
+                  Print
+                </Button>
+              </>
+            ) : (
+              <>
+                {!isEditMode && !isViewMode ? (
+                  <Button type="button" variant="outline" onClick={handleSaveDraft}>
+                    Save Draft
+                  </Button>
+                ) : null}
+                <Button type="button" variant="outline" onClick={() => window.print()}>
+                  <Printer className="mr-2 h-4 w-4" />
+                  Print
+                </Button>
+                {!isViewMode ? (
+                  <Button type="submit" form="management-board-form" disabled={isSubmitting}>
+                    {saveButtonLabel}
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </div>
         </div>
+        {stayOnPageAfterSave ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 px-4 py-2 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-300">
+            {boardStatusText ? <span>{boardStatusText}</span> : null}
+            {counterStatus ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    counterStatus.lastSeenAt ? "bg-emerald-500" : "bg-gray-400",
+                  )}
+                  aria-hidden
+                />
+                <span>
+                  {counterStatus.label}
+                  {counterStatus.detail ? ` ${counterStatus.detail}` : ""}
+                </span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-gray-500">
+                <span className="size-2 rounded-full bg-gray-400" aria-hidden />
+                Production Counter: Checking…
+              </span>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <div className="flex-1 overflow-auto bg-gray-50 p-4 dark:bg-gray-950 print:bg-white print:p-0">
@@ -332,7 +415,7 @@ export function ManagementBoardForm({
           )}
         >
           <fieldset
-            disabled={isViewMode}
+            disabled={fieldsReadOnly}
             className="min-w-0 border-0 p-0 disabled:opacity-100"
           >
           <h2 className="mb-4 text-center text-base font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
@@ -345,8 +428,18 @@ export function ManagementBoardForm({
               <tr>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Date:</span>
-                  <input type="date" className={cellInputClass} {...register("date")} />
+                  <input
+                    type="date"
+                    className={cellInputClass}
+                    readOnly={fieldsReadOnly || lockProductionDate}
+                    {...register("date")}
+                  />
                   <FieldError message={errors.date?.message} />
+                  {lockProductionDate ? (
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      Locked to current production day
+                    </p>
+                  ) : null}
                 </td>
                 <td className={cn("p-1 align-top", borderClass)}>
                   <span className="text-xs font-medium">Line No.:</span>

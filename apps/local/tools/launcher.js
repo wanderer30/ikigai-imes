@@ -575,6 +575,7 @@ function startServer() {
     console.log("============================================");
     if (lanIp) {
       console.log(`  This PC / tablets (same Wi-Fi):  ${publicUrl}`);
+      console.log(`  Hostname (if mDNS works):        http://mes-server.local:${port}`);
       console.log();
       console.log("  On a tablet or phone connected to the SAME Wi-Fi / network,");
       console.log("  open that address in the browser. No extra setup needed.");

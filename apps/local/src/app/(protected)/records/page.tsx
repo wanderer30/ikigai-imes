@@ -17,6 +17,8 @@ type PageProps = {
     formId?: string;
     dateFrom?: string;
     dateTo?: string;
+    productionDayKey?: string;
+    lifecycleStatus?: string;
   }>;
 };
 
@@ -38,6 +40,8 @@ async function RecordsContent({
       formId: query.formId,
       dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
       dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
+      productionDayKey: query.productionDayKey,
+      lifecycleStatus: query.lifecycleStatus as "ACTIVE" | "ARCHIVED" | undefined,
       userId: isAdmin ? undefined : userId,
       sortBy: "createdAt",
       sortOrder: "desc",
@@ -59,6 +63,9 @@ async function RecordsContent({
       status={query.status}
       dateFrom={query.dateFrom}
       dateTo={query.dateTo}
+      productionDayKey={query.productionDayKey}
+      lifecycleStatus={query.lifecycleStatus}
+      description="Historical and current production records — filter by production day or Active/Archived"
     />
   );
 }

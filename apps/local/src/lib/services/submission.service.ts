@@ -66,6 +66,14 @@ function buildSubmissionWhere(
     where.status = filters.status;
   }
 
+  if (filters.productionDayKey) {
+    where.productionDayKey = filters.productionDayKey;
+  }
+
+  if (filters.lifecycleStatus) {
+    where.lifecycleStatus = filters.lifecycleStatus;
+  }
+
   if (filters.dateFrom || filters.dateTo) {
     where.createdAt = {
       ...(filters.dateFrom ? { gte: filters.dateFrom } : {}),
@@ -401,6 +409,18 @@ export async function updateSubmission(
 
   if (!canEditSubmission(submission, userId, userRole)) {
     throw new Error("You do not have permission to edit this submission");
+  }
+
+  if (data.expectedUpdatedAt) {
+    const expectedMs = new Date(data.expectedUpdatedAt).getTime();
+    if (
+      Number.isNaN(expectedMs) ||
+      submission.updatedAt.getTime() !== expectedMs
+    ) {
+      throw new Error(
+        "This board was updated elsewhere (for example by a production counter). Refresh the page and try again.",
+      );
+    }
   }
 
   const fieldMap = new Map(

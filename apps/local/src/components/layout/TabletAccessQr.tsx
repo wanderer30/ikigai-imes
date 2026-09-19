@@ -157,6 +157,30 @@ export function TabletAccessLoginCard({ className }: { className?: string }) {
 
 /** Header control — opens a dialog with a large QR. */
 export function TabletAccessHeaderButton() {
+  // Base UI DialogTrigger generates ids via React useId; mount dialog only on
+  // the client so SSR/client id prefixes cannot diverge in the shell header.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const triggerButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="text-foreground/70 dark:text-muted-foreground"
+      aria-label="Tablet access"
+      title="Tablet access"
+    >
+      <QrCode className="size-5" />
+    </Button>
+  );
+
+  if (!mounted) {
+    return triggerButton;
+  }
+
   return (
     <Dialog>
       <DialogTrigger

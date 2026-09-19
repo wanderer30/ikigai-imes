@@ -93,6 +93,9 @@ export type FormSubmissionRecord = {
   id: string;
   formVersionId: string;
   status: SubmissionStatus;
+  productionDayKey?: string | null;
+  lifecycleStatus?: "ACTIVE" | "ARCHIVED" | null;
+  productionLineKey?: string | null;
   createdBy: string;
   createdAt: string;
   updatedBy: string;

@@ -26,6 +26,8 @@ type RecordsPageClientProps = {
   status?: string;
   dateFrom?: string;
   dateTo?: string;
+  productionDayKey?: string;
+  lifecycleStatus?: string;
   breadcrumb?: React.ReactNode;
   description?: string;
 };
@@ -44,6 +46,8 @@ export function RecordsPageClient({
   status,
   dateFrom,
   dateTo,
+  productionDayKey,
+  lifecycleStatus,
   breadcrumb,
   description = "All submitted forms and their status",
 }: RecordsPageClientProps) {
@@ -55,6 +59,8 @@ export function RecordsPageClient({
       status ||
       dateFrom ||
       dateTo ||
+      productionDayKey ||
+      lifecycleStatus ||
       (!fixedFormId && searchParams.get("formId")),
   );
 
@@ -65,6 +71,8 @@ export function RecordsPageClient({
       status: status as never,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
+      productionDayKey: productionDayKey || undefined,
+      lifecycleStatus: lifecycleStatus as never,
     });
 
     if (!result.success) {
@@ -110,6 +118,8 @@ export function RecordsPageClient({
         status={status as never}
         dateFrom={dateFrom}
         dateTo={dateTo}
+        productionDayKey={productionDayKey}
+        lifecycleStatus={lifecycleStatus}
         isAdmin={isAdmin}
       />
 

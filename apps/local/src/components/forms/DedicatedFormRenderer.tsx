@@ -44,6 +44,9 @@ export function DedicatedFormRenderer({
   initialValuesByLabel,
   backHref,
   statusOverride,
+  expectedUpdatedAt,
+  stayOnPageAfterSave,
+  lockProductionDate,
 }: DedicatedFormRendererProps) {
   const editProps: DedicatedFormEditProps = {
     mode,
@@ -52,6 +55,9 @@ export function DedicatedFormRenderer({
     initialValuesByLabel,
     backHref,
     statusOverride,
+    expectedUpdatedAt,
+    stayOnPageAfterSave,
+    lockProductionDate,
   };
 
   switch (formName) {

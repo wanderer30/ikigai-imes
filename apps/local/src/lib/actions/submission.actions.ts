@@ -214,6 +214,8 @@ export async function exportSubmissionsCsvAction(filters: {
   status?: SubmissionStatus;
   dateFrom?: string;
   dateTo?: string;
+  productionDayKey?: string;
+  lifecycleStatus?: "ACTIVE" | "ARCHIVED";
 }) {
   try {
     const session = await requireAuth();
@@ -225,6 +227,8 @@ export async function exportSubmissionsCsvAction(filters: {
       status: filters.status,
       dateFrom: filters.dateFrom ? new Date(filters.dateFrom) : undefined,
       dateTo: filters.dateTo ? new Date(filters.dateTo) : undefined,
+      productionDayKey: filters.productionDayKey,
+      lifecycleStatus: filters.lifecycleStatus,
       sortBy: "createdAt",
       sortOrder: "desc",
       userId,

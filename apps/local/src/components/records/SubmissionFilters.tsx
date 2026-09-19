@@ -25,6 +25,8 @@ type SubmissionFiltersProps = {
   status?: SubmissionStatus;
   dateFrom?: string;
   dateTo?: string;
+  productionDayKey?: string;
+  lifecycleStatus?: string;
   isAdmin: boolean;
 };
 
@@ -34,6 +36,8 @@ type FilterDraft = {
   status: string;
   dateFrom: string;
   dateTo: string;
+  productionDayKey: string;
+  lifecycleStatus: string;
 };
 
 export function SubmissionFilters({
@@ -44,6 +48,8 @@ export function SubmissionFilters({
   status,
   dateFrom,
   dateTo,
+  productionDayKey,
+  lifecycleStatus,
   isAdmin,
 }: SubmissionFiltersProps) {
   const router = useRouter();
@@ -55,6 +61,8 @@ export function SubmissionFilters({
     status: status ?? "all",
     dateFrom: dateFrom ?? "",
     dateTo: dateTo ?? "",
+    productionDayKey: productionDayKey ?? "",
+    lifecycleStatus: lifecycleStatus ?? "all",
   }));
 
   useEffect(() => {
@@ -64,8 +72,19 @@ export function SubmissionFilters({
       status: status ?? "all",
       dateFrom: dateFrom ?? "",
       dateTo: dateTo ?? "",
+      productionDayKey: productionDayKey ?? "",
+      lifecycleStatus: lifecycleStatus ?? "all",
     });
-  }, [search, status, dateFrom, dateTo, fixedFormId, searchParams]);
+  }, [
+    search,
+    status,
+    dateFrom,
+    dateTo,
+    productionDayKey,
+    lifecycleStatus,
+    fixedFormId,
+    searchParams,
+  ]);
 
   function updateParams(updates: Record<string, string | undefined>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -87,6 +106,9 @@ export function SubmissionFilters({
       status: draft.status !== "all" ? draft.status : undefined,
       dateFrom: draft.dateFrom || undefined,
       dateTo: draft.dateTo || undefined,
+      productionDayKey: draft.productionDayKey || undefined,
+      lifecycleStatus:
+        draft.lifecycleStatus !== "all" ? draft.lifecycleStatus : undefined,
       page: "1",
     });
   }
@@ -96,7 +118,13 @@ export function SubmissionFilters({
   }
 
   const hasActiveFilters = Boolean(
-    search || status || dateFrom || dateTo || (fixedFormId ? false : searchParams.get("formId")),
+    search ||
+      status ||
+      dateFrom ||
+      dateTo ||
+      productionDayKey ||
+      lifecycleStatus ||
+      (fixedFormId ? false : searchParams.get("formId")),
   );
 
   return (
@@ -180,6 +208,44 @@ export function SubmissionFilters({
             className="h-9 w-full lg:w-36"
             aria-label="Date to"
           />
+
+          <Input
+            type="date"
+            value={draft.productionDayKey}
+            onChange={(e) =>
+              setDraft((prev) => ({
+                ...prev,
+                productionDayKey: e.target.value,
+              }))
+            }
+            className="h-9 w-full lg:w-40"
+            aria-label="Production day"
+            title="Production day (06:00 boundary)"
+          />
+
+          <Select
+            items={{
+              all: "All lifecycles",
+              ACTIVE: "Active",
+              ARCHIVED: "Archived",
+            }}
+            value={draft.lifecycleStatus}
+            onValueChange={(val) =>
+              setDraft((prev) => ({
+                ...prev,
+                lifecycleStatus: val ?? "all",
+              }))
+            }
+          >
+            <SelectTrigger className="h-9 w-full lg:w-36">
+              <SelectValue placeholder="Lifecycle" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All lifecycles</SelectItem>
+              <SelectItem value="ACTIVE">Active</SelectItem>
+              <SelectItem value="ARCHIVED">Archived</SelectItem>
+            </SelectContent>
+          </Select>
 
           <Button type="submit" size="sm" className="h-9 shrink-0">
             Apply

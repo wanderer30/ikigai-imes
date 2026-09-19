@@ -9,6 +9,12 @@ export type DedicatedFormEditProps = {
   initialValuesByLabel?: Record<string, string>;
   backHref?: string;
   statusOverride?: string; // when admin changes status on edit page
+  /** ISO updatedAt for optimistic concurrency (ACTIVE board saves). */
+  expectedUpdatedAt?: string;
+  /** Stay on Assembly after save instead of navigating to Records. */
+  stayOnPageAfterSave?: boolean;
+  /** Prevent changing production Date on the ACTIVE day board. */
+  lockProductionDate?: boolean;
 };
 
 export const ASSEMBLY_DEDICATED_FORM_NAMES = [

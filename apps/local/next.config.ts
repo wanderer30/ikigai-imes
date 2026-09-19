@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   productionBrowserSourceMaps: false,
   transpilePackages: ["@mes/shared", "@mes/store"],
+  serverExternalPackages: ["bonjour-service"],
   experimental: {
     webpackMemoryOptimizations: true,
     // Cap build worker parallelism — default scales to CPU count, which on

@@ -15,8 +15,10 @@
     "db:generate": "prisma generate",
     "db:migrate": "dotenv -e .env.local -e .env -- prisma migrate dev",
     "db:push": "dotenv -e .env.local -e .env -- prisma db push",
-    "db:seed": "dotenv -e .env.local -e .env -- tsx prisma/seed.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/molding-tally-sheet.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/parts-manufacturing-control-record.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/management-board.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-daily-defect-loss-report.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-control-record-assembly.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/update-form-departments.ts",
-    "db:setup": "dotenv -e .env.local -e .env -- prisma migrate dev && dotenv -e .env.local -e .env -- tsx prisma/seed.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/molding-tally-sheet.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/parts-manufacturing-control-record.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/management-board.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-daily-defect-loss-report.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-control-record-assembly.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/update-form-departments.ts",
+    "db:seed": "dotenv -e .env.local -e .env -- tsx prisma/seed.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/molding-tally-sheet.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/parts-manufacturing-control-record.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/management-board.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-daily-defect-loss-report.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-control-record-assembly.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/update-form-departments.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/devices.ts",
+    "db:setup": "dotenv -e .env.local -e .env -- prisma migrate dev && dotenv -e .env.local -e .env -- tsx prisma/seed.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/molding-tally-sheet.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/parts-manufacturing-control-record.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/management-board.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-daily-defect-loss-report.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/production-control-record-assembly.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/update-form-departments.ts && dotenv -e .env.local -e .env -- tsx prisma/seeds/devices.ts",
+    "seed:devices": "dotenv -e .env.local -e .env -- tsx prisma/seeds/devices.ts",
+    "seed:lifecycle-backfill": "dotenv -e .env.local -e .env -- tsx prisma/seeds/lifecycle-backfill.ts",
     "setup:local": "pnpm db:up && pnpm db:setup",
     "dev:docker": "pnpm db:up && pnpm dev",
     "seed:molding": "dotenv -e .env.local -e .env -- tsx prisma/seeds/molding-tally-sheet.ts",
@@ -30,7 +32,8 @@
     "license:issue": "tsx tools/issue-license.ts",
     "exe:build": "tsx tools/build-exe.ts",
     "schema:check": "tsx tools/check-schema-parity.ts",
-    "test": "tsx --test src/lib/logger.test.ts src/lib/actions/action-result.test.ts src/lib/utils/safe-callback-url.test.ts"
+    "test": "tsx --test src/lib/logger.test.ts src/lib/actions/action-result.test.ts src/lib/utils/safe-callback-url.test.ts src/lib/management-board/slot-calculations.test.ts src/lib/validation/device-production-count.schema.test.ts src/lib/services/device-production-count.status.test.ts",
+    "simulate:production": "tsx tools/pi-simulator/simulate-production.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -42,6 +45,7 @@
     "@radix-ui/react-slot": "^1.3.0",
     "@tanstack/react-table": "^8.21.3",
     "bcryptjs": "^3.0.3",
+    "bonjour-service": "^1.4.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.23.0",
