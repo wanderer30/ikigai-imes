@@ -70,7 +70,11 @@ Seeded by `pnpm --filter @mes/local seed:devices` (`prisma/seeds/devices.ts`):
 
 **Rotate this token before any shared or production use.**
 
-To add a real device: insert/upsert a `Device` with a unique `deviceCode`, bcrypt-hash of a long random token (cost factor 12 in seed), `ownerUserId` of the operator who owns that line’s Management Board, optional `lineCode`, `isActive: true`. Give the Pi only `deviceCode` + plaintext token + MES base URL.
+### Packaged client (first launch)
+
+The launcher writes a **per-install** plaintext token to `data/pi-device-token.txt` (NTFS ACL restricted; not logged; not passed into the Next.js process). `seed-devices.cjs` bcrypt-hashes that token into `Device.tokenHash` for `PI-LINE-01` owned by `admin`. Copy the file contents onto the Pi as the Bearer token. SQLite never stores plaintext. Re-launch reuses the same file and does **not** rotate `tokenHash`.
+
+To add a real extra device: insert/upsert a `Device` with a unique `deviceCode`, bcrypt-hash of a long random token (cost factor 12 in seed), `ownerUserId` of the operator who owns that line’s Management Board, optional `lineCode`, `isActive: true`. Give the Pi only `deviceCode` + plaintext token + MES base URL.
 
 ---
 
@@ -217,34 +221,91 @@ MES is designed so **at-least-once** delivery with stable `eventId` is safe.
 
 ---
 
-## 10. Hostname / base URL
+## 10. Hostname / LAN discovery (mDNS)
 
-Default port: **3000** (`PORT` env on MES).
+Default HTTP port: **3000** (`PORT` env on MES). The Pi should **not** hard-code a laptop IP in Python.
 
-| Approach | URL |
-|----------|-----|
-| Same machine | `http://localhost:3000` |
-| LAN mDNS (when advertise works) | `http://mes-server.local:3000` |
-| LAN IP fallback | `http://192.168.x.x:3000` |
+### How MES advertises
 
-mDNS: MES advertises Bonjour name `mes-server` by default → hostname `mes-server.local` (`MES_MDNS_NAME`, disable with `MES_MDNS_DISABLE=1`). Packaged launcher also binds `0.0.0.0` and prints the LAN IP.
+On Node startup (dev and packaged `launcher.exe`), MES publishes **mDNS / Bonjour**:
 
-Configure the Pi with a **base URL** (no hardcoded laptop IP in source). Example env:
+| Item | Value |
+|------|--------|
+| Service type | `_ikigai-mes._tcp` |
+| Instance name | Unique per installation (see below) |
+| TXT `product` | `ikigai-mes` |
+| TXT `app` | `mes-digital-paperwork` |
+| TXT `instance` | Same as the instance name |
+| TXT `port` | Actual HTTP port (usually `3000`) |
+| Address | This PC’s LAN IPv4 (skips Docker/WSL/Hyper-V/loopback when possible) |
+
+Disable advertise: `MES_MDNS_DISABLE=1`.
+
+### Instance name (`MES_INSTANCE`)
+
+Deterministic per PC / install — **not** a global `mes-server` (that would collide if two MES PCs share a LAN).
+
+1. `MES_INSTANCE` if set (explicit override).
+2. Else `MES_MDNS_NAME` if set (legacy advertise-name override).
+3. Else `{MES_HOSTNAME_SLUG or "mes"}-{12-char machine fingerprint}`.
+
+The packaged launcher sets `MES_HOSTNAME_SLUG` from `config/app-config.json` (`hostnameSlug`, e.g. `stanley-01`) and `MES_INSTANCE` to that composed value. The Pi should **select** a server with `MES_INSTANCE=<that value>` when more than one MES is on the network. Do **not** pick an arbitrary instance.
+
+### Identity check (before sending the device token)
+
+```http
+GET /api/devices/identify
+```
+
+Unauthenticated, no side effects. Example:
+
+```json
+{
+  "product": "ikigai-mes",
+  "instance": "stanley-01-abcdef012345"
+}
+```
+
+Does **not** return tokens, users, or database details. Device Bearer auth is unchanged on `POST /api/devices/production-count`.
+
+### Pi configuration (no Python source edits)
+
+Prefer a small env file on the Pi:
 
 ```text
-MES_URL=http://mes-server.local:3000
+# Optional manual override — skips mDNS when set
+# MES_URL=http://192.168.x.x:3000
+
+# Required when more than one MES is on the LAN
+MES_INSTANCE=stanley-01-abcdef012345
+
 DEVICE_CODE=PI-LINE-01
 DEVICE_TOKEN=<secret>
 ```
 
-Prerequisites: same LAN/Wi‑Fi; allow TCP 3000 (and UDP 5353 for mDNS). If `.local` fails, use the LAN IP from the MES launcher / tablet URL.
+**`MES_URL` remains a valid manual override** (DHCP/static IP, or if mDNS is blocked). Discovery is the default path; `MES_URL` is the escape hatch.
+
+If `MES_URL` is unset, the Pi should browse `_ikigai-mes._tcp`, match TXT `product=ikigai-mes` (and `MES_INSTANCE` when set), resolve the advertised IPv4+port, call `GET /api/devices/identify`, then POST counts.
+
+### Network requirements
+
+- Pi and MES PC on the **same LAN / router / Wi‑Fi**.
+- **TCP** to the MES HTTP port (default **3000**) — production-count and identify.
+- **UDP 5353** (mDNS) — discovery. Allow this in Windows Firewall for Node / `launcher.exe` (inbound).
+- **Wi‑Fi client/AP isolation** (guest Wi‑Fi, “AP isolation”, “client isolation”) **blocks** both mDNS and Pi→PC HTTP. Turn it off on the shop-floor SSID.
+- No Internet required.
+
+If discovery finds **zero** servers: do not POST; retry later.  
+If it finds **multiple** and `MES_INSTANCE` is unset or matches none: do not guess; set `MES_INSTANCE` or `MES_URL`.
+
+Same-machine testing: `http://localhost:3000`. Tablets: launcher-printed LAN URL.
 
 ---
 
 ## 11. curl example
 
 ```bash
-curl -sS -X POST "http://mes-server.local:3000/api/devices/production-count" \
+curl -sS -X POST "http://127.0.0.1:3000/api/devices/production-count" \
   -H "Authorization: Bearer pi-demo-token-change-me" \
   -H "Content-Type: application/json" \
   -d "{
@@ -274,6 +335,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+# Manual override. Production Pi should discover `_ikigai-mes._tcp` when unset.
 MES_URL = os.environ.get("MES_URL", "http://localhost:3000").rstrip("/")
 DEVICE_CODE = os.environ.get("DEVICE_CODE", "PI-LINE-01")
 DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "pi-demo-token-change-me")
@@ -341,7 +403,7 @@ if __name__ == "__main__":
 ## 14. MES checklist before going live on a line
 
 1. MES server reachable on LAN (`:3000`).
-2. Device seeded/registered; Pi has `deviceCode` + token + `MES_URL`.
+2. Device seeded/registered; Pi has `deviceCode` + token, plus mDNS (`MES_INSTANCE`) or a `MES_URL` override.
 3. Device `ownerUserId` is the operator whose ACTIVE Management Board should receive counts.
 4. Optional: set matching `lineCode` / board Line No.
 5. Smoke-test with curl/Python or `apps/local/tools/pi-simulator/`.
@@ -357,6 +419,8 @@ if __name__ == "__main__":
 | Auth + count logic | `src/lib/services/device-production-count.service.ts` |
 | ACTIVE board | `src/lib/services/active-management-board.service.ts` |
 | Slot from time | `src/lib/management-board/slot-time.ts` |
-| Device seed | `prisma/seeds/devices.ts` |
-| mDNS | `src/lib/mdns-advertise.ts` |
+| Device seed (local demo) | `prisma/seeds/devices.ts` |
+| Device seed (packaged) | `prisma/seeds/seed-device.ts`, launcher `data/pi-device-token.txt` |
+| mDNS | `src/lib/mdns-advertise.ts`, `src/lib/mes-identity.ts` |
+| Identity | `src/app/api/devices/identify/route.ts` |
 | Simulator | `tools/pi-simulator/` |

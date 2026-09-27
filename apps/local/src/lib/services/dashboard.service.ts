@@ -7,6 +7,10 @@ import {
 } from "@mes/shared";
 import { AuditAction, AUDIT_ACTION_LABELS } from "@/lib/constants/audit-actions";
 import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
+import {
+  buildProductionOutputSeries,
+  type ProductionOutputPoint,
+} from "@/lib/dashboard/production-output-series";
 import { db } from "@/lib/db";
 
 /** Consider device "Receiving Data" if a successful count arrived within this window. */
@@ -53,6 +57,8 @@ export type CounterActivityItem = {
   slotLabel: string;
   submissionId: string;
 };
+
+export type { ProductionOutputPoint };
 
 async function getDailyProductionTotals(
   userId?: string,
@@ -129,16 +135,21 @@ async function getDailyProductionTotals(
 
 /**
  * Actual Qty for today's ACTIVE Management Board(s) owned by a specific user.
+ * Sum of the same `{slot} — Actual Quantity` values as the Plan vs Actual chart.
  */
 async function getOwnerActiveBoardActualQty(ownerUserId: string): Promise<number> {
-  const productionDayKey = getProductionDayKey();
+  const series = await getProductionOutputSeries(ownerUserId);
+  return series.reduce((sum, point) => sum + point.actualQty, 0);
+}
+
+async function getTodayActiveManagementBoardRows(userId?: string) {
   const fetchFrom = getProductionDayStart();
   fetchFrom.setDate(fetchFrom.getDate() - 1);
 
-  const submissions = await db.formSubmission.findMany({
+  return db.formSubmission.findMany({
     where: {
-      createdBy: ownerUserId,
       createdAt: { gte: fetchFrom },
+      ...(userId ? { createdBy: userId } : {}),
       NOT: { lifecycleStatus: LifecycleStatus.ARCHIVED },
       formVersion: { form: { name: MANAGEMENT_BOARD_FORM_NAME } },
     },
@@ -154,34 +165,18 @@ async function getOwnerActiveBoardActualQty(ownerUserId: string): Promise<number
       },
     },
   });
+}
 
-  let actualQty = 0;
-  for (const submission of submissions) {
-    if (
-      submission.productionDayKey &&
-      submission.productionDayKey !== productionDayKey
-    ) {
-      continue;
-    }
-    if (
-      !submission.productionDayKey &&
-      !isSubmissionForProductionDay(
-        submission.values,
-        submission.createdAt,
-        productionDayKey,
-      )
-    ) {
-      continue;
-    }
-    if (
-      submission.lifecycleStatus &&
-      submission.lifecycleStatus !== LifecycleStatus.ACTIVE
-    ) {
-      continue;
-    }
-    actualQty += aggregateQuantitiesFromValues(submission.values).actualQty;
-  }
-  return actualQty;
+/**
+ * Per-slot Plan Quantity (line) and Actual Quantity (bars) for today's
+ * ACTIVE Management Board(s). Same Actual fields as Production Counters.
+ */
+async function getProductionOutputSeries(
+  userId?: string,
+): Promise<ProductionOutputPoint[]> {
+  const productionDayKey = getProductionDayKey();
+  const boards = await getTodayActiveManagementBoardRows(userId);
+  return buildProductionOutputSeries(boards, productionDayKey);
 }
 
 function counterStatusKind(lastSeenAt: Date | null, now: Date): ProductionCounterStatusKind {
@@ -311,10 +306,11 @@ async function buildFormActivityFromAudit(
 }
 
 export async function getAdminDashboardStats() {
-  const [dailyTotals, productionCounters, counterActivity, formActivity] =
+  const [dailyTotals, productionCounters, productionOutputSeries, counterActivity, formActivity] =
     await Promise.all([
       getDailyProductionTotals(),
       getProductionCounters(),
+      getProductionOutputSeries(),
       getCounterActivity(10),
       buildFormActivityFromAudit(10),
     ]);
@@ -322,6 +318,7 @@ export async function getAdminDashboardStats() {
   return {
     ...dailyTotals,
     productionCounters,
+    productionOutputSeries,
     counterActivity,
     formActivity,
     lastUpdated: new Date(),
@@ -329,10 +326,11 @@ export async function getAdminDashboardStats() {
 }
 
 export async function getUserDashboardStats(userId: string) {
-  const [dailyTotals, productionCounters, counterActivity, formActivity] =
+  const [dailyTotals, productionCounters, productionOutputSeries, counterActivity, formActivity] =
     await Promise.all([
       getDailyProductionTotals(userId),
       getProductionCounters(userId),
+      getProductionOutputSeries(userId),
       getCounterActivity(10, userId),
       buildFormActivityFromAudit(10, userId),
     ]);
@@ -340,8 +338,11 @@ export async function getUserDashboardStats(userId: string) {
   return {
     ...dailyTotals,
     productionCounters,
+    productionOutputSeries,
     counterActivity,
     formActivity,
     lastUpdated: new Date(),
   };
 }
+
+export type DashboardStats = Awaited<ReturnType<typeof getAdminDashboardStats>>;

@@ -115,6 +115,16 @@ If the client never runs it elevated, this is entirely skipped and
 It's a nice-to-have, not something to chase down if a client doesn't
 bother with it.
 
+### Raspberry Pi LAN discovery (packaged)
+
+`launcher.exe` starts the Next server, which advertises **`_ikigai-mes._tcp`**
+(unless `MES_MDNS_DISABLE=1`). The console prints `MES_INSTANCE` and
+`/api/devices/identify`. First launch also writes `data\pi-device-token.txt`
+(plaintext Bearer for `PI-LINE-01`; SQLite stores only a hash). Copy that
+token onto the Pi. The Pi must be on the same LAN; Windows Firewall
+needs **TCP 3000** and **UDP 5353**. `MES_URL` on the Pi is still a valid
+manual IP override.
+
 ## Remote setup (hand over a fully activated app)
 
 Use this when you have remote access to the client's machine (AnyDesk,

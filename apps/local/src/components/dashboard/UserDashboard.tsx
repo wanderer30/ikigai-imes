@@ -3,6 +3,7 @@ import type { getUserDashboardStats } from "@/lib/services/dashboard.service";
 import { CounterActivityFeed } from "@/components/dashboard/CounterActivityFeed";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
 import { ProductionCountersPanel } from "@/components/dashboard/ProductionCountersPanel";
+import { ProductionOutputChart } from "@/components/dashboard/ProductionOutputChart";
 import { RecentActivityFeed } from "@/components/dashboard/RecentActivityFeed";
 import { StatCard } from "@/components/dashboard/StatCard";
 
@@ -52,6 +53,10 @@ export function UserDashboard({ stats }: UserDashboardProps) {
 
       <DashboardCard title="Production Counters">
         <ProductionCountersPanel counters={stats.productionCounters} />
+      </DashboardCard>
+
+      <DashboardCard title="Today's Plan vs Actual">
+        <ProductionOutputChart data={stats.productionOutputSeries} />
       </DashboardCard>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

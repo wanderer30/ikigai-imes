@@ -1,3 +1,12 @@
+/**
+ * Next.js instrumentation hook.
+ *
+ * This file MUST live at src/instrumentation.ts (not the project root).
+ * This app uses src/app, and Next.js 15.5 production `next build` collects
+ * the hook from join(appDir, "..") === src/. A root-level instrumentation.ts
+ * is loaded by `next dev` but is omitted from standalone output, so packaged
+ * mDNS never starts.
+ */
 export async function register() {
   // Licensing is enforced only in the shipped production build. The packaged
   // launcher (tools/launcher.js) already gates startup on a valid license and
@@ -32,11 +41,17 @@ export async function register() {
 
     try {
       const { startMesMdnsAdvertise } = await import("@/lib/mdns-advertise");
-      await startMesMdnsAdvertise();
+      const result = await startMesMdnsAdvertise();
+      if (!result.ok) {
+        log.error("mDNS bootstrap failed", { detail: result.detail });
+      }
     } catch (error) {
       log.error("mDNS bootstrap failed", {
         err: error instanceof Error ? error : { message: String(error) },
       });
+      console.error(
+        "[mdns] FAILED to start. Pi mDNS discovery will not work. HTTP on the LAN IP still works.",
+      );
     }
 
     if (process.env.NODE_ENV === "production") {

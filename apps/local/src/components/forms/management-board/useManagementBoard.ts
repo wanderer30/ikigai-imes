@@ -219,6 +219,29 @@ export function hydrateManagementBoardValues(
   };
 }
 
+function samePiOwnedValue(
+  a: SlotRowValues[keyof SlotRowValues],
+  b: SlotRowValues[keyof SlotRowValues],
+): boolean {
+  return String(a ?? "") === String(b ?? "");
+}
+
+/** True when snapshot Pi-owned actuals differ from the values currently in the form. */
+export function havePiOwnedActualsChanged(
+  current: { shift1Slots: SlotRowValues[]; shift2Slots: SlotRowValues[] },
+  incomingByLabel: Record<string, string>,
+): boolean {
+  const incoming = hydrateManagementBoardValues(incomingByLabel);
+  const rowChanged = (left: SlotRowValues | undefined, right: SlotRowValues) =>
+    PI_OWNED_SLOT_KEYS.some(
+      (key) => !samePiOwnedValue(left?.[key], right[key]),
+    );
+  return (
+    incoming.shift1Slots.some((row, i) => rowChanged(current.shift1Slots[i], row)) ||
+    incoming.shift2Slots.some((row, i) => rowChanged(current.shift2Slots[i], row))
+  );
+}
+
 export type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 export function slotFieldPath(
@@ -430,13 +453,19 @@ export function useManagementBoard({
         const snapshot = result.data;
         updateCounterFromSnapshot(snapshot);
 
-        const remoteUpdatedAt = snapshot.updatedAt;
-        const localUpdatedAt = expectedUpdatedAtRef.current;
-        if (localUpdatedAt && remoteUpdatedAt === localUpdatedAt) return;
+        const current = {
+          shift1Slots: form.getValues("shift1Slots"),
+          shift2Slots: form.getValues("shift2Slots"),
+        };
+        if (havePiOwnedActualsChanged(current, snapshot.valuesByLabel)) {
+          applyPiOwnedActualsFromLabels(snapshot.valuesByLabel);
+        }
 
-        applyPiOwnedActualsFromLabels(snapshot.valuesByLabel);
-        setExpectedUpdatedAt(remoteUpdatedAt);
-        expectedUpdatedAtRef.current = remoteUpdatedAt;
+        const remoteUpdatedAt = snapshot.updatedAt;
+        if (remoteUpdatedAt && remoteUpdatedAt !== expectedUpdatedAtRef.current) {
+          setExpectedUpdatedAt(remoteUpdatedAt);
+          expectedUpdatedAtRef.current = remoteUpdatedAt;
+        }
       } finally {
         inFlight = false;
       }
@@ -457,7 +486,7 @@ export function useManagementBoard({
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [stayOnPageAfterSave, applyPiOwnedActualsFromLabels, updateCounterFromSnapshot]);
+  }, [stayOnPageAfterSave, applyPiOwnedActualsFromLabels, updateCounterFromSnapshot, form]);
 
   const mapToSubmissionValues = useCallback(
     (values: ManagementBoardFormValues) => {

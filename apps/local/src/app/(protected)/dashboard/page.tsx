@@ -4,11 +4,8 @@ import {
   getUserDashboardStats,
 } from "@/lib/services/dashboard.service";
 import { requireAuth } from "@/lib/session";
-import { formatSubmissionDate } from "@/lib/utils/dates";
 import { PageContent } from "@/components/layout/app-header";
-import { AdminDashboard } from "@/components/dashboard/AdminDashboard";
-import { DashboardGreeting } from "@/components/dashboard/DashboardGreeting";
-import { UserDashboard } from "@/components/dashboard/UserDashboard";
+import { DashboardLiveRefresh } from "@/components/dashboard/DashboardLiveRefresh";
 
 export const dynamic = "force-dynamic";
 
@@ -23,18 +20,11 @@ export default async function DashboardPage() {
 
   return (
     <PageContent>
-      <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <DashboardGreeting userName={userName} />
-        <p className="text-xs text-muted-foreground">
-          Last updated: {formatSubmissionDate(stats.lastUpdated)}
-        </p>
-      </div>
-
-      {isAdmin ? (
-        <AdminDashboard stats={stats as Awaited<ReturnType<typeof getAdminDashboardStats>>} />
-      ) : (
-        <UserDashboard stats={stats as Awaited<ReturnType<typeof getUserDashboardStats>>} />
-      )}
+      <DashboardLiveRefresh
+        initialStats={stats}
+        isAdmin={isAdmin}
+        userName={userName}
+      />
     </PageContent>
   );
 }

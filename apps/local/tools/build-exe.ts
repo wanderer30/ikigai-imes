@@ -45,10 +45,12 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { ensureStandaloneInstrumentation } from "./ensure-standalone-instrumentation";
 
 function parseArgs(argv: string[]): Record<string, string> {
   const args: Record<string, string> = {};
@@ -230,11 +232,17 @@ execSync("npx next build", {
   },
 });
 
+console.log("Ensuring standalone includes instrumentation.js (mDNS bootstrap)...");
+ensureStandaloneInstrumentation({
+  nextDir: path.join(srcCopyDir, ".next"),
+  standaloneDir: path.join(srcCopyDir, ".next", "standalone"),
+});
+
 console.log("Compiling seed scripts to plain CommonJS...");
 const seedOutDir = path.join(srcCopyDir, ".next", "standalone", "prisma-seed-build");
 mkdirSync(seedOutDir, { recursive: true });
 
-/** Base users/roles + Assembly paper forms (visible Fill Forms department). */
+/** Base users/roles + Assembly paper forms + Pi Device (visible Fill Forms department). */
 const SEED_SCRIPTS = [
   { entry: path.join(srcCopyDir, "prisma", "seed.ts"), out: "seed.cjs" },
   {
@@ -258,6 +266,10 @@ const SEED_SCRIPTS = [
       "production-control-record-assembly.ts",
     ),
     out: "seed-pcr-assembly.cjs",
+  },
+  {
+    entry: path.join(srcCopyDir, "prisma", "seeds", "seed-device.ts"),
+    out: "seed-devices.cjs",
   },
 ] as const;
 
@@ -342,11 +354,35 @@ const nodeDistName = `node-v${nodeVersion}-win-x64`;
 const nodeZipUrl = `https://nodejs.org/dist/v${nodeVersion}/${nodeDistName}.zip`;
 const tmpZipPath = path.join(os.tmpdir(), `${nodeDistName}.zip`);
 
-if (!existsSync(tmpZipPath)) {
+function isUsableZip(filePath: string): boolean {
+  if (!existsSync(filePath)) return false;
+  try {
+    const { size } = statSync(filePath);
+    // Official win-x64 zips are tens of MB; a reset connection often leaves a stub.
+    return size > 1_000_000;
+  } catch {
+    return false;
+  }
+}
+
+if (!isUsableZip(tmpZipPath)) {
+  try {
+    rmSync(tmpZipPath, { force: true });
+  } catch {
+    // ignore missing/locked stub
+  }
+  console.log(`Fetching ${nodeZipUrl}`);
   execSync(
-    `curl -L -o "${tmpZipPath}" "${nodeZipUrl}"`,
-    { stdio: "inherit" }
+    `curl -L --retry 8 --retry-delay 3 --retry-all-errors --connect-timeout 30 --fail -o "${tmpZipPath}" "${nodeZipUrl}"`,
+    { stdio: "inherit" },
   );
+  if (!isUsableZip(tmpZipPath)) {
+    throw new Error(
+      `Downloaded Node runtime looks incomplete: ${tmpZipPath}. Check the network and re-run the package build.`,
+    );
+  }
+} else {
+  console.log(`Using cached runtime zip: ${tmpZipPath}`);
 }
 execSync(
   `powershell -NoProfile -Command "Expand-Archive -Path '${tmpZipPath}' -DestinationPath '${nodeRuntimeDir}' -Force"`,
@@ -412,7 +448,16 @@ writeFileSync(
     "  address printed in the launcher console (http://192.168.x.x:3000).",
     "  The tablet must be on the same Wi-Fi / network as this PC, and",
     "  launcher.exe must stay open. If Windows Firewall asks to allow access",
-    "  the first time, choose Allow.",
+    "  the first time, choose Allow (TCP port 3000).",
+    "",
+    "Raspberry Pi on the same LAN:",
+    "  This app advertises itself as mDNS service _ikigai-mes._tcp.",
+    "  The launcher console prints MES_INSTANCE. The Pi should browse that",
+    "  service (or set MES_URL=http://<this-pc-lan-ip>:3000 as a manual override).",
+    "  First launch writes data\\pi-device-token.txt — copy that plaintext token",
+    "  onto the Pi (deviceCode PI-LINE-01). SQLite stores only a hash, never the token.",
+    "  Windows Firewall must also allow UDP 5353 (mDNS). Wi-Fi \"client isolation\"",
+    "  / AP isolation will block the Pi from reaching this PC.",
     "",
     "This app only runs on the machine it was licensed for. Moving these files to",
     "another computer will make the app refuse to start — contact your vendor for",

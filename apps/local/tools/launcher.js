@@ -24,6 +24,7 @@
 //   licenses/license-key.txt         <- client pastes their key here (first run only)
 //   licenses/license.json            <- created on first run
 //   data/app.sqlite                  <- created on first run
+//   data/pi-device-token.txt         <- plaintext Pi Bearer token (hash only in SQLite)
 //   config/app-config.json           <- { hostnameSlug } baked in at package time
 
 const { createPublicKey, verify } = require("node:crypto");
@@ -43,6 +44,7 @@ const DATA_DIR = path.join(ROOT, "data");
 const LOGS_DIR = path.join(ROOT, "logs");
 const DB_PATH = path.join(DATA_DIR, "app.sqlite");
 const AUTH_SECRET_PATH = path.join(DATA_DIR, "auth-secret.txt");
+const PI_DEVICE_TOKEN_PATH = path.join(DATA_DIR, "pi-device-token.txt");
 const APP_LOG_PATH = path.join(LOGS_DIR, "launcher.log");
 const APP_DIR = path.join(ROOT, "app");
 const NODE_EXE = path.join(ROOT, "node-runtime", "node.exe");
@@ -93,7 +95,7 @@ function sqliteDatabaseUrl() {
  * sessions stay valid across restarts (and we don't ship a shared secret).
  * On Windows, tighten NTFS ACL after write — mode 0o600 is ineffective on NTFS.
  */
-function restrictAuthSecretAcl(filePath) {
+function restrictSecretFileAcl(filePath) {
   if (process.platform !== "win32") return;
   try {
     const user = process.env.USERNAME || process.env.USER;
@@ -109,7 +111,7 @@ function restrictAuthSecretAcl(filePath) {
     });
   } catch (err) {
     console.warn(
-      "[launcher] Could not restrict auth-secret.txt ACL:",
+      `[launcher] Could not restrict ACL on ${path.basename(filePath)}:`,
       err instanceof Error ? err.message : err,
     );
   }
@@ -120,14 +122,37 @@ function ensureAuthSecret() {
   if (existsSync(AUTH_SECRET_PATH)) {
     const existing = readFileSync(AUTH_SECRET_PATH, "utf8").trim();
     if (existing.length >= 32) {
-      restrictAuthSecretAcl(AUTH_SECRET_PATH);
+      restrictSecretFileAcl(AUTH_SECRET_PATH);
       return existing;
     }
   }
   const secret = randomBytes(32).toString("hex");
   writeFileSync(AUTH_SECRET_PATH, secret, { encoding: "utf8", mode: 0o600 });
-  restrictAuthSecretAcl(AUTH_SECRET_PATH);
+  restrictSecretFileAcl(AUTH_SECRET_PATH);
   return secret;
+}
+
+/**
+ * Persist a per-install Pi Bearer token on disk (operator copies it to the Pi).
+ * SQLite stores only bcrypt tokenHash via seed-devices.cjs — never this plaintext.
+ * Reuse the file on later launches so re-seed does not rotate a paired Pi.
+ */
+function ensurePiDeviceToken() {
+  mkdirSync(DATA_DIR, { recursive: true });
+  if (existsSync(PI_DEVICE_TOKEN_PATH)) {
+    const existing = readFileSync(PI_DEVICE_TOKEN_PATH, "utf8").trim();
+    if (existing.length >= 24) {
+      restrictSecretFileAcl(PI_DEVICE_TOKEN_PATH);
+      return existing;
+    }
+  }
+  const token = randomBytes(32).toString("base64url");
+  writeFileSync(PI_DEVICE_TOKEN_PATH, `${token}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+  restrictSecretFileAcl(PI_DEVICE_TOKEN_PATH);
+  return token;
 }
 
 function readMachineId() {
@@ -312,9 +337,12 @@ async function ensureLicense() {
 function ensureDatabase() {
   mkdirSync(DATA_DIR, { recursive: true });
 
+  const piDeviceToken = ensurePiDeviceToken();
   const env = {
     ...process.env,
     DATABASE_URL: sqliteDatabaseUrl(),
+    // Seed only — not passed to the Next server (must not appear in the browser).
+    MES_DEVICE_TOKEN: piDeviceToken,
   };
 
   fileLog("INFO", "Applying database migrations...");
@@ -338,19 +366,21 @@ function ensureDatabase() {
   // already present. Recovers installs that migrated but never got forms
   // (Assembly Fill Forms would show empty).
   fileLog("INFO", "Ensuring default accounts (passwords not logged)");
+  fileLog("INFO", `Pi device token file ready (value not logged): ${PI_DEVICE_TOKEN_PATH}`);
   console.log("Ensuring default accounts (change passwords after first login)...");
   const seedScripts = [
     "seed.cjs",
     "seed-management-board.cjs",
     "seed-defect-loss.cjs",
     "seed-pcr-assembly.cjs",
+    "seed-devices.cjs",
   ];
   for (const name of seedScripts) {
     const seedPath = path.join(APP_DIR, "prisma", name);
     if (!existsSync(seedPath)) {
       // Older packages only shipped seed.cjs — fail loudly on missing form seeds
       // when this is a new package layout (all but seed.cjs optional for back-compat).
-      if (name === "seed.cjs") {
+      if (name === "seed.cjs" || name === "seed-devices.cjs") {
         fileLog("ERROR", `Database seed script missing: ${seedPath}`);
         return false;
       }
@@ -534,18 +564,35 @@ function readPackagedAppVersion() {
   }
 }
 
+/**
+ * Keep in sync with apps/local/src/lib/mes-identity.ts
+ * (`resolveMesInstanceName`): `{slug|mes}-{12-char fingerprint}`.
+ */
+function mesInstanceName(slug) {
+  const id = currentFingerprint().slice(0, 12).toLowerCase();
+  const prefix =
+    String(slug || "mes")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 50) || "mes";
+  return `${prefix}-${id}`;
+}
+
 function startServer() {
   fileLog("INFO", "Starting application server...");
   const rawPort = process.env.PORT || "3000";
   const port = /^\d+$/.test(String(rawPort)) ? String(rawPort) : "3000";
   // Optional PC-only nicety (hosts file). Tablets always use the LAN IP.
-  ensureFriendlyHostname(readHostnameSlug());
+  const hostnameSlug = readHostnameSlug();
+  ensureFriendlyHostname(hostnameSlug);
   const lanIp = detectLanIPv4();
   // Public URL for browsers + Auth.js redirects. Prefer LAN IP so tablets
   // and the PC share one working address. Fall back to localhost offline.
   const publicHost = lanIp || "localhost";
   const publicUrl = `http://${publicHost}:${port}`;
   const appVersion = readPackagedAppVersion();
+  const mesInstance = mesInstanceName(hostnameSlug);
 
   const env = {
     ...process.env,
@@ -563,8 +610,12 @@ function startServer() {
     AUTH_URL: publicUrl,
     MES_DATA_DIR: DATA_DIR,
     MES_LOG_DIR: LOGS_DIR,
+    MES_INSTANCE: mesInstance,
+    ...(hostnameSlug ? { MES_HOSTNAME_SLUG: hostnameSlug } : {}),
     ...(appVersion ? { MES_APP_VERSION: appVersion } : {}),
   };
+  // Seed-only secret — never inherit into the Next.js process.
+  delete env.MES_DEVICE_TOKEN;
 
   const child = spawn(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
 
@@ -575,13 +626,21 @@ function startServer() {
     console.log("============================================");
     if (lanIp) {
       console.log(`  This PC / tablets (same Wi-Fi):  ${publicUrl}`);
-      console.log(`  Hostname (if mDNS works):        http://mes-server.local:${port}`);
+      console.log(`  Raspberry Pi discovery:          _ikigai-mes._tcp`);
+      console.log(`  MES instance (MES_INSTANCE):     ${mesInstance}`);
+      console.log(`  Identity URL:                    ${publicUrl}/api/devices/identify`);
+      console.log(`  Pi device code:                  PI-LINE-01`);
+      console.log(`  Pi token file (plaintext):       ${PI_DEVICE_TOKEN_PATH}`);
+      console.log("  SQLite stores only a hash of that token, never the plaintext.");
       console.log();
       console.log("  On a tablet or phone connected to the SAME Wi-Fi / network,");
       console.log("  open that address in the browser. No extra setup needed.");
       console.log("  If Windows asks to allow network access, choose Allow.");
+      console.log("  Pi discovery also needs UDP 5353 (mDNS) allowed for this app.");
     } else {
       console.log(`  This PC only (no LAN IP detected):  ${publicUrl}`);
+      console.log(`  Pi device code:                  PI-LINE-01`);
+      console.log(`  Pi token file (plaintext):       ${PI_DEVICE_TOKEN_PATH}`);
       console.log();
       console.log("  Connect this PC to Wi-Fi / Ethernet, then restart launcher.exe");
       console.log("  to get a tablet address automatically.");

@@ -80,28 +80,36 @@ increment Actual again.
 
 ## Hostname discovery (mDNS)
 
-On Node startup, MES advertises **`mes-server`** via Bonjour/mDNS when possible:
+On Node startup (dev and packaged launcher), MES advertises **`_ikigai-mes._tcp`**
+with a **unique instance** per install (not a global `mes-server`).
+
+Confirm identity:
 
 ```text
-http://mes-server.local:3000
+GET http://<mes-lan-ip>:3000/api/devices/identify
+→ { "product": "ikigai-mes", "instance": "<MES_INSTANCE>" }
 ```
+
+This simulator still uses **`MES_URL`** (manual override). That override remains
+valid for production Pis when mDNS is blocked.
 
 Env:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `MES_MDNS_NAME` | `mes-server` | Advertised name (→ `<name>.local`) |
+| `MES_INSTANCE` | `{slug\|mes}-{fingerprint}` | Unique instance; Pi should match this when several MES PCs exist |
+| `MES_HOSTNAME_SLUG` | launcher `hostnameSlug` | Human prefix for the instance name |
+| `MES_MDNS_NAME` | unset | Legacy override of the advertised instance name |
 | `MES_MDNS_DISABLE` | unset | Set to `1` to skip advertise |
-| `PORT` | `3000` | Advertised HTTP port |
+| `PORT` | `3000` | Advertised HTTP port (TXT `port` matches this) |
 | `HOSTNAME` | (launcher sets `0.0.0.0`) | Bind all interfaces for LAN |
 
 ### OS / network notes
 
-- Devices must be on the **same LAN/Wi‑Fi** (disable AP/client isolation).
-- Windows: allow inbound TCP **3000** and UDP **5353** (mDNS) for Node.
-- `.local` resolution varies by OS/router; if it fails, use the LAN IP from the
-  tablet access helper / launcher log.
-- Changing networks / DHCP IPs: hostname stays the same when mDNS works.
+- Pi and MES must be on the **same LAN/Wi‑Fi**. Guest/AP **client isolation** blocks discovery and HTTP.
+- Windows: allow inbound **TCP 3000** (or `PORT`) and **UDP 5353** (mDNS) for Node / `launcher.exe`.
+- No Internet required. If mDNS fails, set `MES_URL=http://<lan-ip>:3000` (do not edit Python).
+- After DHCP IP change, mDNS should advertise the new LAN IPv4; `MES_URL` with a stale IP will not.
 
 ## Simulator (Windows)
 

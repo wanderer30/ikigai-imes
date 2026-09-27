@@ -39,6 +39,8 @@ Open [http://localhost:3000](http://localhost:3000)
 `pnpm setup:local` runs `docker compose up -d --wait`, then Prisma migrate + seed.  
 `pnpm dev:docker` only brings the DB up (waits until healthy) and starts the app.
 
+**Windows demo (one click):** double-click [`apps/local/tools/demo-launcher/MES Demo Launcher.bat`](apps/local/tools/demo-launcher/MES%20Demo%20Launcher.bat) — starts Docker/MySQL/MES if needed; close the launcher window (or press Enter) to stop only what it started. See [`apps/local/tools/demo-launcher/README.md`](apps/local/tools/demo-launcher/README.md).
+
 ## Setup (demo)
 
 ```bash

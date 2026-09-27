@@ -32,7 +32,7 @@
     "license:issue": "tsx tools/issue-license.ts",
     "exe:build": "tsx tools/build-exe.ts",
     "schema:check": "tsx tools/check-schema-parity.ts",
-    "test": "tsx --test src/lib/logger.test.ts src/lib/actions/action-result.test.ts src/lib/utils/safe-callback-url.test.ts src/lib/management-board/slot-calculations.test.ts src/lib/validation/device-production-count.schema.test.ts src/lib/services/device-production-count.status.test.ts",
+    "test": "tsx --test src/lib/logger.test.ts src/lib/actions/action-result.test.ts src/lib/utils/safe-callback-url.test.ts src/lib/management-board/slot-calculations.test.ts src/lib/validation/device-production-count.schema.test.ts src/lib/services/device-production-count.status.test.ts src/lib/services/production-count-lock.test.ts src/lib/services/device-provision.test.ts src/lib/dashboard/production-output-series.test.ts src/lib/mes-identity.test.ts src/lib/mdns-advertise.test.ts src/lib/mdns-bonjour.test.ts src/app/api/devices/identify/route.test.ts src/components/forms/management-board/pi-owned-actuals.test.ts tools/ensure-standalone-instrumentation.test.ts",
     "simulate:production": "tsx tools/pi-simulator/simulate-production.ts"
   },
   "dependencies": {

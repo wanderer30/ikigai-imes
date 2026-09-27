@@ -18,6 +18,7 @@ import {
 import { mapTimestampToSlotLabel } from "@/lib/management-board/slot-time";
 import { ensureActiveManagementBoard } from "@/lib/services/active-management-board.service";
 import { logEvent } from "@/lib/services/audit.service";
+import { lockActiveBoardRow } from "@/lib/services/production-count-lock";
 import type { ProductionCountBody } from "@/lib/validation/device-production-count.schema";
 
 export class DeviceAuthError extends Error {
@@ -199,9 +200,7 @@ export async function recordProductionCount(
 
   try {
     await db.$transaction(async (tx) => {
-      await tx.$executeRaw`
-        SELECT id FROM FormSubmission WHERE id = ${active.id} FOR UPDATE
-      `;
+      await lockActiveBoardRow(tx, active.id);
 
       const submission = await tx.formSubmission.findUnique({
         where: { id: active.id },
