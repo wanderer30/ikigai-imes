@@ -32,10 +32,10 @@ Authorization: Bearer <plaintext-device-token>
 ```
 
 - Scheme is case-insensitive `Bearer` followed by whitespace and the token (`/^Bearer\s+(.+)$/i`).
-- Missing / empty Authorization → **401** `"Missing device authentication token"`.
-- Unknown `deviceCode` → **401** `"Unknown device"`.
-- Wrong token → **401** `"Invalid device credentials"`.
-- Device exists but `isActive = false` → **403** `"Device is inactive"`.
+- Missing / empty Authorization → **401** `"Missing device authentication token"` (`code: "UNAUTHORIZED"`).
+- Unknown `deviceCode` → **401** `"Unknown device"` (`code: "UNAUTHORIZED"`).
+- Wrong token → **401** `"Invalid device credentials"` (`code: "UNAUTHORIZED"`).
+- Device exists but `isActive = false` → **403** `"Device is inactive"` (`code: "DEVICE_INACTIVE"`).
 
 The token is compared with `bcrypt.compare` against `Device.tokenHash`. **Never** send MES user passwords (`admin` / etc.). The Pi must not access the database.
 
@@ -66,15 +66,17 @@ Seeded by `pnpm --filter @mes/local seed:devices` (`prisma/seeds/devices.ts`):
 | `deviceCode` | `PI-LINE-01` |
 | Plaintext token | `pi-demo-token-change-me` |
 | Owner | `admin` user (or first user) |
-| `lineCode` | `null` |
+| `lineCode` | `null` on first create |
 
 **Rotate this token before any shared or production use.**
 
+For a three-line plant, assign the counter to Assembly Line 1 by setting `Device.lineCode` to the canonical key `"1"` (SQL or Prisma update for that device only). Re-running `seed:devices` / packaged provision refreshes name/owner/active and does **not** clear an existing `lineCode`.
+
 ### Packaged client (first launch)
 
-The launcher writes a **per-install** plaintext token to `data/pi-device-token.txt` (NTFS ACL restricted; not logged; not passed into the Next.js process). `seed-devices.cjs` bcrypt-hashes that token into `Device.tokenHash` for `PI-LINE-01` owned by `admin`. Copy the file contents onto the Pi as the Bearer token. SQLite never stores plaintext. Re-launch reuses the same file and does **not** rotate `tokenHash`.
+The launcher writes a **per-install** plaintext token to `data/pi-device-token.txt` (NTFS ACL restricted; not logged; not passed into the Next.js process). `seed-devices.cjs` bcrypt-hashes that token into `Device.tokenHash` for `PI-LINE-01` owned by `admin`. Copy the file contents onto the Pi as the Bearer token. SQLite never stores plaintext. Re-launch reuses the same file and does **not** rotate `tokenHash` or reset `lineCode`.
 
-To add a real extra device: insert/upsert a `Device` with a unique `deviceCode`, bcrypt-hash of a long random token (cost factor 12 in seed), `ownerUserId` of the operator who owns that line’s Management Board, optional `lineCode`, `isActive: true`. Give the Pi only `deviceCode` + plaintext token + MES base URL.
+To add a real extra device: insert/upsert a `Device` with a unique `deviceCode`, bcrypt-hash of a long random token (cost factor 12 in seed), `ownerUserId` of the operator who owns that line’s Management Board, optional `lineCode` (use `"1"` / `"2"` / `"3"` for standard assembly lines), `isActive: true`. Give the Pi only `deviceCode` + plaintext token + MES base URL.
 
 ---
 
@@ -100,7 +102,7 @@ Example:
 }
 ```
 
-Validation failures → **400** with `{ "success": false, "error": "<zod messages>" }`.
+Validation failures → **400** with `{ "success": false, "error": "<zod messages>", "code": "INVALID_INPUT" }`.
 
 Typical quantity for a light-sensor edge pulse is **`1`**. Larger values are allowed up to 1000 if you batch, but prefer one event per physical piece for audit clarity.
 
@@ -130,7 +132,16 @@ Alternatives: UUID v4, or `{deviceCode}-{monotonic-counter}` persisted on the Pi
 
 ### Duplicate response
 
-HTTP **409**, body includes `"success": true` and `"duplicate": true`. Actual Qty is **not** incremented again. The Pi treats **409** as “already processed.”
+HTTP **409**, body includes `"success": true`, `"duplicate": true` and `"code": "DUPLICATE"`. Actual Qty is **not** incremented again.
+
+The duplicate check runs **immediately after device authentication**, before the production-day, Line No. and ACTIVE-board checks. So an event the MES already accepted is still answered as `DUPLICATE` when the Pi retries it:
+
+- after the 06:00 Asia/Manila production-day rollover, or
+- after the board it was counted on has been archived.
+
+A duplicate is only revealed to an authenticated device. A wrong or missing token still gets **401** `UNAUTHORIZED`.
+
+Do **not** treat every 409 as a duplicate: other 409 responses are rejections (see §8). Check `duplicate === true` or `code === "DUPLICATE"`.
 
 ---
 
@@ -144,7 +155,7 @@ HTTP **409**, body includes `"success": true` and `"duplicate": true`. Actual Qt
 
 ### Current-day only
 
-If the event’s production day ≠ the **current** ACTIVE production day on the MES server → **409** (historical days cannot receive device counts). Do not backfill yesterday via this API.
+If the event’s production day ≠ the **current** ACTIVE production day on the MES server → **409** with `code: "HISTORICAL_DAY"` (historical days cannot receive device counts). Do not backfill yesterday via this API. A count made before 06:00 but delivered after 06:00 is rejected this way; the Pi must keep it locally for manual review rather than discard it.
 
 ---
 
@@ -170,6 +181,7 @@ If the event’s production day ≠ the **current** ACTIVE production day on the
 {
   "success": true,
   "duplicate": true,
+  "code": "DUPLICATE",
   "eventId": "PI-LINE-01-000001-1789529276449",
   "acceptedQuantity": 1,
   "slotLabel": "10:00-10:30",
@@ -178,7 +190,7 @@ If the event’s production day ≠ the **current** ACTIVE production day on the
 }
 ```
 
-Note: duplicates omit `newActualQty`. Treat **200** (new) and **409** + `duplicate: true` as delivered for the Pi’s retry logic.
+Note: duplicates omit `newActualQty`. Treat **200** (new) and **409** + `duplicate: true` (`code: "DUPLICATE"`) as delivered for the Pi’s retry logic. A new accept (200) has no `code` field.
 
 What MES does on accept: increments the ACTIVE Management Board field `{slotLabel} — Actual Quantity` and recalculates Difference / running sums. The Pi does **not** choose Plan, Defect, or slot labels.
 
@@ -186,36 +198,53 @@ What MES does on accept: increments the ACTIVE Management Board field `{slotLabe
 
 ## 8. Error responses
 
-| HTTP | When (from implementation) |
-|------|----------------------------|
-| **400** | Zod validation; or `"Invalid timestamp"` |
-| **401** | Missing Bearer; unknown device; bad token |
-| **403** | Device inactive |
-| **404** | ACTIVE board submission missing mid-flight (rare) |
-| **409** | Duplicate `eventId` (`duplicate: true`); or event not for current production day; line mismatch; board no longer ACTIVE; wrong form type |
-| **500** | Missing expected form field; unknown slot; unhandled server error |
-
-Error body shape:
+Every error body has a stable machine-readable `code`. HTTP statuses are unchanged from earlier versions; the Pi should decide what to do from `code`, because one status (for example 409) can mean different things.
 
 ```json
 {
   "success": false,
-  "error": "human-readable message"
+  "error": "human-readable message",
+  "code": "BOARD_NOT_ACTIVE"
 }
 ```
+
+`error` is for people and may change wording; `code` is the contract.
+
+| `code` | HTTP | When (from implementation) | Class |
+|--------|------|----------------------------|-------|
+| `DUPLICATE` | 409 | `eventId` already accepted for this device (body is the success shape with `duplicate: true`) | Delivered |
+| `BOARD_NOT_ACTIVE` | 409 | Board stopped being ACTIVE between lookup and write (`"Board is no longer ACTIVE; refresh and retry"`) | Retryable |
+| `BOARD_NOT_ACTIVE` | 404 | ACTIVE board submission vanished mid-flight (rare); a retry resolves the board again | Retryable |
+| `HISTORICAL_DAY` | 409 | Event belongs to a previous production day (06:00 Asia/Manila boundary) | Permanent |
+| `LINE_MISMATCH` | 409 | Board Line No. differs from the device `lineCode` | Permanent |
+| `INVALID_INPUT` | 400 | Body is not valid JSON (`"Request body must be valid JSON"`); body fails validation; or `"Invalid timestamp"` | Permanent |
+| `UNAUTHORIZED` | 401 | Missing Bearer token; unknown `deviceCode`; wrong token | Configuration |
+| `DEVICE_INACTIVE` | 403 | Device exists but `isActive = false` | Configuration |
+| `INTERNAL_ERROR` | 500 | Unhandled server error (database down, timeouts, …); unknown slot; missing board field | Retryable |
+| `INTERNAL_ERROR` | 409 | Resolved submission is not a Management Board (server data problem) | Retryable |
+
+Unexpected errors are always `INTERNAL_ERROR` with the generic message `"Failed to record production count"`; the MES never labels an unknown failure as permanent.
 
 ---
 
 ## 9. Retry behavior (recommended on the Pi)
 
-| Situation | Action |
-|-----------|--------|
-| Timeout / connection error / **5xx** | Retry **same** JSON + same `eventId` (exponential backoff) |
-| **200** (new accept) | Count as delivered; do not resend with a new `eventId` |
-| **409** with `"duplicate": true` | Already processed; do not resend with a new `eventId` |
-| **400** | Fix payload; do not blind-retry |
-| **401** / **403** | Fix credentials / ask MES admin; do not hammer |
-| **409** without duplicate (day / line / ACTIVE) | Fix clock, day, or MES line config; usually do not auto-retry forever |
+Every event stays in the Pi’s local store until it reaches a final state. Nothing is deleted just because a request failed.
+
+| Response | Pi action | Final state |
+|----------|-----------|-------------|
+| **200** (new accept) | Mark delivered | Acknowledged |
+| `DUPLICATE` (409, `duplicate: true`) | Mark delivered; never resend with a new `eventId` | Acknowledged |
+| Timeout / connection error / no MES found | Keep; retry **same** JSON + same `eventId` with exponential backoff | — |
+| `INTERNAL_ERROR` (usually 500) | Keep; retry with backoff | — |
+| `BOARD_NOT_ACTIVE` (409 / 404) | Keep; retry with backoff (the MES opens the correct ACTIVE board on retry) | — |
+| Any other 5xx, or an error body with no `code` | Keep; retry with backoff (treat as retryable) | — |
+| `UNAUTHORIZED` (401) / `DEVICE_INACTIVE` (403) | **Retain**; retry slowly and log a clear configuration error until the token or device is fixed; do not drop | — |
+| `HISTORICAL_DAY` (409) | Stop retrying; retain locally as **rejected** for manual review | Rejected (retained) |
+| `LINE_MISMATCH` (409) | Stop retrying; retain as **rejected**; fix device `lineCode` or board Line No. | Rejected (retained) |
+| `INVALID_INPUT` (400) | Stop retrying; retain as **rejected** (indicates a Pi bug or bad clock data) | Rejected (retained) |
+
+Rejected events are never re-sent automatically and never silently deleted.
 
 MES is designed so **at-least-once** delivery with stable `eventId` is safe.
 
@@ -269,6 +298,8 @@ Unauthenticated, no side effects. Example:
 Does **not** return tokens, users, or database details. Device Bearer auth is unchanged on `POST /api/devices/production-count`.
 
 ### Pi configuration (no Python source edits)
+
+`relaylog.py` reads these from the environment or `/etc/ikigai-mes/relaylog.env`, and queues every press offline before sending. Deployment, queue behaviour and rollback: [RPI_OFFLINE_QUEUE.md](./RPI_OFFLINE_QUEUE.md).
 
 Prefer a small env file on the Pi:
 
@@ -407,6 +438,7 @@ if __name__ == "__main__":
 3. Device `ownerUserId` is the operator whose ACTIVE Management Board should receive counts.
 4. Optional: set matching `lineCode` / board Line No.
 5. Smoke-test with curl/Python or `apps/local/tools/pi-simulator/`.
+6. Pi counter with offline queue: follow [RPI_OFFLINE_QUEUE.md](./RPI_OFFLINE_QUEUE.md); online and offline-recovery results from the line Pi are under [Field validation](./RPI_OFFLINE_QUEUE.md#field-validation).
 
 ---
 
@@ -416,7 +448,8 @@ if __name__ == "__main__":
 |---------|------|
 | HTTP route | `src/app/api/devices/production-count/route.ts` |
 | Validation | `src/lib/validation/device-production-count.schema.ts` |
-| Auth + count logic | `src/lib/services/device-production-count.service.ts` |
+| Auth + count logic, error codes | `src/lib/services/device-production-count.service.ts` |
+| Tests (duplicates, codes, races) | `src/lib/services/device-production-count.service.test.ts`, `device-production-count.status.test.ts` |
 | ACTIVE board | `src/lib/services/active-management-board.service.ts` |
 | Slot from time | `src/lib/management-board/slot-time.ts` |
 | Device seed (local demo) | `prisma/seeds/devices.ts` |

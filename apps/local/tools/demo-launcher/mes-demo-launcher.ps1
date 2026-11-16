@@ -2,7 +2,8 @@
 <#
   IKIGAI MES - one-click local demo launcher (Windows).
   Starts Docker (if needed), MySQL (if needed), and pnpm dev:local.
-  Close this window to stop only what this launcher started.
+  Press Enter or close this window to shut down: the MES server started here,
+  the MES compose containers, then Docker Desktop (see mes-demo-shutdown.ps1).
 
   Does NOT modify the MES app, mDNS, Pi code, or client packages.
 #>
@@ -16,6 +17,9 @@ $StatePath = Join-Path $StateDir "demo-launcher-state.json"
 $MutexName = "Global\MES-Digital-Paperwork-Demo-Launcher"
 $MesPort = 3000
 $MesIdentifyUrl = "http://127.0.0.1:${MesPort}/api/devices/identify"
+$ShutdownScript = Join-Path $ScriptDir "mes-demo-shutdown.ps1"
+
+. $ShutdownScript
 
 function Write-StatusLine([string]$Label, [string]$Value) {
   Write-Host ("{0,-14}{1}" -f "${Label}:", $Value)
@@ -30,16 +34,12 @@ function Show-Banner {
   Write-Host ""
 }
 
-function Save-State([hashtable]$State) {
-  if (-not (Test-Path $StateDir)) {
-    New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
-  }
-  $State | ConvertTo-Json | Set-Content -Path $StatePath -Encoding UTF8
-}
-
-function Remove-StateFile {
-  if (Test-Path $StatePath) {
-    Remove-Item -Path $StatePath -Force -ErrorAction SilentlyContinue
+function Update-LauncherState([hashtable]$Changes) {
+  foreach ($key in $Changes.Keys) { $script:launcherState[$key] = $Changes[$key] }
+  try {
+    Save-MesDemoState -State $script:launcherState -Path $StatePath
+  } catch {
+    Write-Host "Warning: could not save launcher state ($($_.Exception.Message)). Closing the window may not stop everything."
   }
 }
 
@@ -172,6 +172,8 @@ function Start-MySqlIfNeeded {
   if (Test-MySqlComposeRunning) {
     return $false
   }
+  # Recorded before "up" so a failed or interrupted start is still cleaned up.
+  Update-LauncherState @{ dbStartedByLauncher = $true }
   Write-Host "Starting MySQL (docker compose up --wait)..."
   Push-Location $LocalAppDir
   try {
@@ -183,17 +185,6 @@ function Start-MySqlIfNeeded {
     Pop-Location
   }
   return $true
-}
-
-function Stop-MySqlIfOwned([bool]$Owned) {
-  if (-not $Owned) { return }
-  Write-Host "Stopping MySQL container started by this demo..."
-  Push-Location $LocalAppDir
-  try {
-    & docker compose down
-  } finally {
-    Pop-Location
-  }
 }
 
 function Test-MesReady {
@@ -262,17 +253,7 @@ function Start-MesDevServer {
     -WindowStyle Hidden `
     -RedirectStandardOutput $outLog `
     -RedirectStandardError $errLog
-  return $proc.Id
-}
-
-function Stop-MesIfOwned([bool]$Owned, [int]$MesProcessId) {
-  if (-not $Owned -or $MesProcessId -le 0) { return }
-  Write-Host "Stopping MES started by this demo..."
-  try {
-    & taskkill /PID $MesProcessId /T /F 2>$null | Out-Null
-  } catch {
-    # ignore
-  }
+  return $proc
 }
 
 function Wait-MesReady([int]$TimeoutSec) {
@@ -315,6 +296,8 @@ function Show-ReadyScreen(
   Write-Host ""
   Write-Host "When the demo is finished,"
   Write-Host "CLOSE THIS WINDOW to stop the demo."
+  Write-Host "This also stops the MES database and closes Docker Desktop"
+  Write-Host "(left open if it was already open with other containers running)."
   Write-Host ""
   Write-Host "============================================"
   Write-Host ""
@@ -324,7 +307,7 @@ function Show-ReadyScreen(
 $mutex = New-Object System.Threading.Mutex($false, $MutexName)
 $gotMutex = $false
 try {
-  $gotMutex = $mutex.WaitOne(0, $false)
+  $gotMutex = Wait-MesMutex $mutex 0
 } catch {
   $gotMutex = $false
 }
@@ -337,76 +320,106 @@ if (-not $gotMutex) {
   exit 1
 }
 
-$script:dockerStarted = $false
-$script:dbStarted = $false
-$script:mesStarted = $false
-$script:mesPid = 0
-$script:shutdownDone = $false
-$script:gotMutex = $gotMutex
-$script:mutex = $mutex
-
-function Invoke-DemoShutdown {
-  if ($script:shutdownDone) { return }
-  $script:shutdownDone = $true
-  Write-Host ""
-  Write-Host "Shutting down demo..."
-  Stop-MesIfOwned $script:mesStarted $script:mesPid
-  Stop-MySqlIfOwned $script:dbStarted
-  Remove-StateFile
-  if ($script:gotMutex -and $script:mutex) {
-    try { $script:mutex.ReleaseMutex() | Out-Null } catch { }
-  }
-  try { $script:mutex.Dispose() } catch { }
+if (-not (Wait-MesDemoShutdownIdle 300)) {
+  Write-Host "The previous MES demo is still shutting down. Try again in a few minutes."
+  Read-Host "Press Enter to close"
+  try { $mutex.ReleaseMutex() } catch { }
+  exit 1
 }
 
-if (-not ([System.Management.Automation.PSTypeName]"MesDemoConsoleCtrl").Type) {
+# Pure C# so it runs on the console control thread without a PowerShell
+# runspace. Windows ends the process ~5 s after CTRL_CLOSE_EVENT, so it only
+# starts the hidden shutdown helper, which outlives this window.
+if (-not ([System.Management.Automation.PSTypeName]"MesDemoShutdownCtrl").Type) {
   Add-Type @"
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-public static class MesDemoConsoleCtrl {
-  public static Action OnClose;
-  public static bool Callback(int ctrlType) {
-    if (ctrlType == 0 || ctrlType == 2 || ctrlType == 5 || ctrlType == 6) {
-      try { if (OnClose != null) OnClose(); } catch { }
+using System.Threading;
+public static class MesDemoShutdownCtrl {
+  private const int CTRL_CLOSE_EVENT = 2;
+  private delegate bool HandlerRoutine(int ctrlType);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  private static extern bool SetConsoleCtrlHandler(HandlerRoutine handler, bool add);
+  private static HandlerRoutine handler;
+  private static string helperFile;
+  private static string helperArguments;
+  private static int helperStarted;
+
+  public static bool Install(string fileName, string arguments) {
+    helperFile = fileName;
+    helperArguments = arguments;
+    if (handler == null) { handler = new HandlerRoutine(OnControl); }
+    return SetConsoleCtrlHandler(handler, true);
+  }
+
+  public static bool StartHelper() {
+    if (Interlocked.Exchange(ref helperStarted, 1) != 0) { return false; }
+    try {
+      ProcessStartInfo info = new ProcessStartInfo(helperFile, helperArguments);
+      info.UseShellExecute = false;
+      info.CreateNoWindow = true;
+      info.WindowStyle = ProcessWindowStyle.Hidden;
+      Process.Start(info);
+      return true;
+    } catch {
+      return false;
     }
+  }
+
+  private static bool OnControl(int ctrlType) {
+    if (ctrlType == CTRL_CLOSE_EVENT) { StartHelper(); }
     return false;
   }
-  public delegate bool HandlerRoutine(int dwCtrlType);
-  [DllImport("kernel32.dll", SetLastError = true)]
-  public static extern bool SetConsoleCtrlHandler(HandlerRoutine handler, bool add);
 }
 "@
 }
 
-[MesDemoConsoleCtrl]::OnClose = {
-  Invoke-DemoShutdown
+$powershellExe = (Get-Process -Id $PID).Path
+$helperArguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ShutdownScript`" -FromStateFile -StateFilePath `"$StatePath`""
+[void][MesDemoShutdownCtrl]::Install($powershellExe, $helperArguments)
+
+$previousState = Read-MesDemoState $StatePath
+$script:launcherState = @{
+  sessionId = [guid]::NewGuid().ToString()
+  launcherPid = $PID
+  startedAt = (Get-Date).ToString("o")
+  dockerWasRunningBefore = $false
+  dockerStartedByLauncher = $false
+  dbStartedByLauncher = $false
+  mesStartedByLauncher = $false
+  mesPid = 0
+  mesProcessStartTime = $null
 }
-$handler = [MesDemoConsoleCtrl+HandlerRoutine] { param([int]$t) [MesDemoConsoleCtrl]::Callback($t) }
-[void][MesDemoConsoleCtrl]::SetConsoleCtrlHandler($handler, $true)
+Update-LauncherState @{}
 
 try {
   Show-Banner
+  if ($previousState -and -not $previousState.shutdownCompletedAt) {
+    Write-Host "Note: the previous demo session did not finish shutting down."
+    Write-Host ""
+  }
   Write-Host "Starting demo environment..."
   Write-Host ""
 
-  $dockerResult = Start-DockerDesktopIfNeeded
-  $script:dockerStarted = $dockerResult.StartedByLauncher
+  $dockerWasRunning = Test-MesDockerDesktopRunning
+  Update-LauncherState @{
+    dockerWasRunningBefore = $dockerWasRunning
+    dockerStartedByLauncher = -not $dockerWasRunning
+  }
+  [void](Start-DockerDesktopIfNeeded)
 
-  $script:dbStarted = Start-MySqlIfNeeded
+  [void](Start-MySqlIfNeeded)
 
   if (Test-MesReady) {
     Write-Host "MES is already running on port $MesPort - using existing server."
-    $script:mesStarted = $false
   } else {
     Write-Host "Starting MES (pnpm dev:local)..."
-    $script:mesPid = Start-MesDevServer
-    $script:mesStarted = $true
-    Save-State @{
-      mesPid = $script:mesPid
+    $mesProcess = Start-MesDevServer
+    Update-LauncherState @{
       mesStartedByLauncher = $true
-      dbStartedByLauncher = $script:dbStarted
-      dockerStartedByLauncher = $script:dockerStarted
-      startedAt = (Get-Date).ToString("o")
+      mesPid = $mesProcess.Id
+      mesProcessStartTime = $mesProcess.StartTime.ToUniversalTime().ToString("o")
     }
     Write-Host "Waiting for MES to be ready..."
     if (-not (Wait-MesReady 120)) {
@@ -449,5 +462,13 @@ try {
   Read-Host "Press Enter to close"
   exit 1
 } finally {
-  Invoke-DemoShutdown
+  Write-Host ""
+  $shutdownResult = Invoke-MesDemoShutdown -State $script:launcherState -StateFilePath $StatePath
+  if ($shutdownResult -and $shutdownResult.NeedsAttention) {
+    Write-Host ""
+    Write-Host "Shutdown finished with warnings (see above). Log: $(Join-Path $StateDir 'demo-shutdown.log')"
+    Read-Host "Press Enter to close"
+  }
+  try { $mutex.ReleaseMutex() } catch { }
+  try { $mutex.Dispose() } catch { }
 }
