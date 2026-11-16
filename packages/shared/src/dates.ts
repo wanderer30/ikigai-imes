@@ -8,10 +8,10 @@ export function formatSubmissionDate(date: Date): string {
   });
 }
 
-export function formatRelativeTime(date: Date): string {
-  const now = Date.now();
+/** `now` defaults to the current time; pass a fixed time for frozen views such as the sample preview. */
+export function formatRelativeTime(date: Date, now: Date | number = Date.now()): string {
   const then = new Date(date).getTime();
-  const diffSec = Math.round((then - now) / 1000);
+  const diffSec = Math.round((then - new Date(now).getTime()) / 1000);
   const absSec = Math.abs(diffSec);
 
   const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });

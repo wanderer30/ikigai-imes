@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "tsx --test src/safe-callback-url.test.ts src/dashboard-quantities.test.ts"
+    "test": "tsx --test src/safe-callback-url.test.ts src/dashboard-quantities.test.ts src/dates.test.ts"
   },
   "peerDependencies": {
     "zod": "^4.0.0"
