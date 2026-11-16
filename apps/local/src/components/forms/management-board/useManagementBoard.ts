@@ -7,6 +7,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { getProductionDayKey } from "@mes/shared";
+import { pmbDefectCellsReadOnly } from "@/lib/assembly/manual-defect-entry";
+import {
+  INVALID_LINE_KEY_MESSAGE,
+  isValidLineKey,
+  lineKeysMatch,
+  normalizeLineKey,
+} from "@/lib/assembly/shared-records";
+import { toStandardAssemblyLineKey } from "@/lib/assembly/standard-assembly-lines";
 import { SubmissionStatus } from "@prisma/client";
 import { findSameProductionDaySubmissionAction } from "@/lib/actions/assembly-packet.actions";
 import {
@@ -24,6 +32,7 @@ import {
   optionalNumberAllowNegative as optionalNumber,
   type FormFieldRef,
 } from "@/lib/utils/dedicated-form-helpers";
+import { wholeQuantityField } from "@/lib/quantities/whole-quantity";
 import {
   HEADER_FIELD_LABELS,
   MANAGEMENT_BOARD_FORM_NAME,
@@ -35,10 +44,15 @@ import {
   type SlotFieldKey,
 } from "@/lib/constants/management-board";
 import {
-  calcShiftSlotsClean,
+  calcProductionDaySlotsClean,
+  calcProductionDaySlotsForDisplay,
   sumGrandTotals,
   type GrandTotals,
 } from "@/lib/management-board/slot-calculations";
+import {
+  demoActualFieldIdsForSlots,
+  generateDemoQuantities,
+} from "@/lib/management-board/generate-demo-quantities";
 
 const LIVE_POLL_MS = 4000;
 
@@ -60,21 +74,31 @@ export type { FormFieldRef };
 
 const SLOT_COUNT = 12;
 
+/** Plan and Defective Qty are counts; the rest are server-owned or calculated (Difference may be negative). */
 const slotRowSchema = z.object({
-  planQty: optionalNumber,
+  planQty: wholeQuantityField,
   planSum: optionalNumber,
   actualQty: optionalNumber,
   actualSum: optionalNumber,
   difference: optionalNumber,
   differenceSum: optionalNumber,
-  defectiveQty: optionalNumber,
+  defectiveQty: wholeQuantityField,
   reason: z.string().optional(),
   hotMelt: z.string().optional(),
 });
 
+/** Report-owned boards: Defective Qty is server-owned and read-only, so it is not validated as an entry. */
+const derivedSlotRowSchema = slotRowSchema.extend({ defectiveQty: optionalNumber });
+
+const lineNoSchema = z
+  .string()
+  .trim()
+  .min(1, "Line No. is required")
+  .refine((value) => isValidLineKey(value), { message: INVALID_LINE_KEY_MESSAGE });
+
 const managementBoardSchema = z.object({
   date: z.string().min(1, "Date is required"),
-  lineNo: z.string().min(1, "Line No. is required"),
+  lineNo: lineNoSchema,
   cycleTime: z.string().optional(),
   process: z.string().min(1, "Process is required"),
   partName: z.string().min(1, "Part Name is required"),
@@ -92,6 +116,19 @@ const managementBoardSchema = z.object({
   approvedBy: z.string().optional(),
 });
 
+/**
+ * Create and edit both require a trimmed free-text Line No. (synced to productionLineKey).
+ */
+export function managementBoardSchemaFor(
+  mode: "create" | "edit" | "view",
+  { defectsDerived = false }: { defectsDerived?: boolean } = {},
+) {
+  void mode;
+  if (!defectsDerived) return managementBoardSchema;
+  const slots = z.array(derivedSlotRowSchema).length(SLOT_COUNT);
+  return managementBoardSchema.extend({ shift1Slots: slots, shift2Slots: slots });
+}
+
 export type ManagementBoardFormValues = z.infer<typeof managementBoardSchema>;
 export type SlotRowValues = ManagementBoardFormValues["shift1Slots"][number];
 
@@ -102,12 +139,54 @@ const PI_OWNED_SLOT_KEYS: (keyof SlotRowValues)[] = [
   "differenceSum",
 ];
 
+/** Report-owned days: Defective Qty is projected from Defect Loss Reports on the server. */
+const DERIVED_SERVER_OWNED_SLOT_KEYS: (keyof SlotRowValues)[] = [
+  ...PI_OWNED_SLOT_KEYS,
+  "defectiveQty",
+];
+
+export function serverOwnedSlotKeys(defectsDerived: boolean): (keyof SlotRowValues)[] {
+  return defectsDerived ? DERIVED_SERVER_OWNED_SLOT_KEYS : PI_OWNED_SLOT_KEYS;
+}
+
+/**
+ * A live snapshot applies only when its fetch started at the generation still current.
+ * Saving a category report bumps the generation, so a poll that started earlier cannot
+ * write the previous Defective Qty back over the saved total.
+ */
+export function shouldApplyLiveSnapshot(
+  startedGeneration: number,
+  currentGeneration: number,
+): boolean {
+  return startedGeneration === currentGeneration;
+}
+
+export type LiveSnapshotAttempt<T> = {
+  startedGeneration: number;
+  value: T;
+};
+
+/** Applies only the attempts that still match the current generation, in order. */
+export function valueAfterLiveSnapshots<T>(
+  current: T,
+  attempts: readonly LiveSnapshotAttempt<T>[],
+  currentGeneration: number,
+): T {
+  let value = current;
+  for (const attempt of attempts) {
+    if (!shouldApplyLiveSnapshot(attempt.startedGeneration, currentGeneration)) continue;
+    value = attempt.value;
+  }
+  return value;
+}
+
 export type { DedicatedFormEditProps };
 
 type UseManagementBoardProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
+  onLineKeyChange?: (lineKey: string | null) => void;
 } & DedicatedFormEditProps;
 
 type ShiftKey = "shift1Slots" | "shift2Slots";
@@ -226,20 +305,115 @@ function samePiOwnedValue(
   return String(a ?? "") === String(b ?? "");
 }
 
-/** True when snapshot Pi-owned actuals differ from the values currently in the form. */
+/** True when snapshot server-owned values (Pi actuals, derived defects) differ from the form. */
 export function havePiOwnedActualsChanged(
   current: { shift1Slots: SlotRowValues[]; shift2Slots: SlotRowValues[] },
   incomingByLabel: Record<string, string>,
+  keys: (keyof SlotRowValues)[] = PI_OWNED_SLOT_KEYS,
 ): boolean {
   const incoming = hydrateManagementBoardValues(incomingByLabel);
   const rowChanged = (left: SlotRowValues | undefined, right: SlotRowValues) =>
-    PI_OWNED_SLOT_KEYS.some(
+    keys.some(
       (key) => !samePiOwnedValue(left?.[key], right[key]),
     );
   return (
     incoming.shift1Slots.some((row, i) => rowChanged(current.shift1Slots[i], row)) ||
     incoming.shift2Slots.some((row, i) => rowChanged(current.shift2Slots[i], row))
   );
+}
+
+type PmbValueRow = { fieldId: string; value: string | number | boolean | null };
+
+function serializePmbValue(value: PmbValueRow["value"] | undefined): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  return String(value);
+}
+
+/** Field ids of the slot fields the server owns (never sent on save). */
+export function serverOwnedFieldIds(
+  fieldIdByLabel: Map<string, string>,
+  keys: (keyof SlotRowValues)[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const fieldKey of SLOT_FIELDS) {
+    if (!keys.includes(SLOT_KEY_BY_FIELD[fieldKey])) continue;
+    for (const slot of [...SHIFT_1_SLOTS, ...SHIFT_2_SLOTS]) {
+      const id = fieldIdByLabel.get(getSlotFieldLabel(slot, fieldKey));
+      if (id) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * PMB save payload: only the fields the user changed since `base` (the values
+ * the edit started from), each with its original value for the server's
+ * per-field conflict check. `allowFieldIds` may re-include specific server-owned
+ * fields (demo-generated Actual Qty only).
+ */
+export function buildPmbSavePayload(
+  current: PmbValueRow[],
+  base: PmbValueRow[],
+  skipFieldIds: Set<string>,
+  allowFieldIds?: ReadonlySet<string>,
+): { values: PmbValueRow[]; baseValues: Array<{ fieldId: string; value: string }> } {
+  const baseById = new Map(base.map((row) => [row.fieldId, serializePmbValue(row.value)]));
+  const values: PmbValueRow[] = [];
+  const baseValues: Array<{ fieldId: string; value: string }> = [];
+  for (const row of current) {
+    if (skipFieldIds.has(row.fieldId) && !allowFieldIds?.has(row.fieldId)) continue;
+    const original = baseById.get(row.fieldId) ?? "";
+    if (serializePmbValue(row.value).trim() === original.trim()) continue;
+    values.push(row);
+    baseValues.push({ fieldId: row.fieldId, value: original });
+  }
+  return { values, baseValues };
+}
+
+export type ServerOwnedSlotUpdate = {
+  shift: ShiftKey;
+  index: SlotIndex;
+  key: keyof SlotRowValues;
+  value: SlotRowValues[keyof SlotRowValues];
+};
+
+/** Server-owned slot values from a live snapshot that differ from the form. */
+export function serverOwnedSlotUpdates(
+  current: { shift1Slots: SlotRowValues[]; shift2Slots: SlotRowValues[] },
+  incomingByLabel: Record<string, string>,
+  keys: (keyof SlotRowValues)[],
+): ServerOwnedSlotUpdate[] {
+  const incoming = hydrateManagementBoardValues(incomingByLabel);
+  const updates: ServerOwnedSlotUpdate[] = [];
+  for (const shift of ["shift1Slots", "shift2Slots"] as const) {
+    incoming[shift].forEach((row, i) => {
+      for (const key of keys) {
+        if (!samePiOwnedValue(current[shift][i]?.[key], row[key])) {
+          updates.push({ shift, index: i as SlotIndex, key, value: row[key] });
+        }
+      }
+    });
+  }
+  return updates;
+}
+
+/** Applies server-owned updates to an edit snapshot without touching user-editable fields. */
+export function applyServerOwnedUpdates(
+  snapshot: ManagementBoardFormValues,
+  updates: ServerOwnedSlotUpdate[],
+): ManagementBoardFormValues {
+  if (updates.length === 0) return snapshot;
+  const next = {
+    ...snapshot,
+    shift1Slots: snapshot.shift1Slots.map((row) => ({ ...row })),
+    shift2Slots: snapshot.shift2Slots.map((row) => ({ ...row })),
+  };
+  for (const u of updates) {
+    const row = next[u.shift][u.index];
+    if (row) (row as Record<string, unknown>)[u.key] = u.value;
+  }
+  return next;
 }
 
 export type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
@@ -265,8 +439,15 @@ export function useManagementBoard({
   expectedUpdatedAt: initialExpectedUpdatedAt,
   stayOnPageAfterSave = false,
   lockProductionDate = false,
+  lockProductionLine = false,
+  defectsDerived: initialDefectsDerived = false,
+  lineKey,
+  onLineKeyChange,
 }: UseManagementBoardProps) {
   const router = useRouter();
+  const [defectsDerived, setDefectsDerived] = useState(initialDefectsDerived);
+  /** Set when the poll returns a different shared board (for example after 06:00). */
+  const [boardReplacedNotice, setBoardReplacedNotice] = useState<string | null>(null);
   const isEditMode = mode === "edit";
   const isViewMode = mode === "view";
   const isHydratedMode = isEditMode || isViewMode;
@@ -295,8 +476,12 @@ export function useManagementBoard({
   const skipDuplicateCheckRef = useRef(false);
   const pendingCreateValuesRef = useRef<ManagementBoardFormValues | null>(null);
   const expectedUpdatedAtRef = useRef(expectedUpdatedAt);
+  /** Bumped when a category-report save refreshes the board, so an older poll is ignored. */
+  const snapshotGenerationRef = useRef(0);
   const justSavedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editSnapshotRef = useRef<ManagementBoardFormValues | null>(null);
+  /** Actual Quantity field ids randomized by Generate Demo Data (cleared on save/cancel). */
+  const demoActualFieldIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     expectedUpdatedAtRef.current = expectedUpdatedAt;
@@ -315,29 +500,48 @@ export function useManagementBoard({
     [isHydratedMode, initialValuesByLabel],
   );
 
+  const defectsDerivedRef = useRef(defectsDerived);
+
+  const resolver = useCallback<Resolver<ManagementBoardFormValues>>(
+    (values, context, options) =>
+      (
+        zodResolver(
+          managementBoardSchemaFor(mode, { defectsDerived: defectsDerivedRef.current }),
+        ) as Resolver<ManagementBoardFormValues>
+      )(values, context, options),
+    [mode],
+  );
+
   const form = useForm<ManagementBoardFormValues>({
-    resolver: zodResolver(managementBoardSchema) as Resolver<ManagementBoardFormValues>,
+    resolver,
     defaultValues: initialDefaults,
   });
+
+  // Keep Line No. on the selected standard short key when the Production line selector owns it.
+  useEffect(() => {
+    if (!lockProductionLine) return;
+    const standard = toStandardAssemblyLineKey(lineKey);
+    if (standard) form.setValue("lineNo", standard, { shouldDirty: false });
+  }, [lockProductionLine, lineKey, form]);
+
+  const watchedDate = useWatch({ control: form.control, name: "date" });
+  const boardDayKey = String(watchedDate ?? "").slice(0, 10);
+  const defectCellsReadOnly = pmbDefectCellsReadOnly(defectsDerived, boardDayKey);
+  defectsDerivedRef.current = defectCellsReadOnly;
 
   const watchedShift1 = useWatch({ control: form.control, name: "shift1Slots" });
   const watchedShift2 = useWatch({ control: form.control, name: "shift2Slots" });
 
-  const computedShift1 = useMemo(
-    () =>
-      calcShiftSlotsClean(
-        (watchedShift1 ?? []).map((row) => row ?? emptySlotRow()),
-      ) as SlotRowValues[],
-    [watchedShift1],
-  );
-
-  const computedShift2 = useMemo(
-    () =>
-      calcShiftSlotsClean(
-        (watchedShift2 ?? []).map((row) => row ?? emptySlotRow()),
-      ) as SlotRowValues[],
-    [watchedShift2],
-  );
+  const { shift1: computedShift1, shift2: computedShift2 } = useMemo(() => {
+    const day = calcProductionDaySlotsForDisplay(
+      (watchedShift1 ?? []).map((row) => row ?? emptySlotRow()),
+      (watchedShift2 ?? []).map((row) => row ?? emptySlotRow()),
+    );
+    return {
+      shift1: day.shift1 as SlotRowValues[],
+      shift2: day.shift2 as SlotRowValues[],
+    };
+  }, [watchedShift1, watchedShift2]);
 
   const grandTotals = useMemo(
     () => sumGrandTotals(computedShift1, computedShift2),
@@ -378,65 +582,131 @@ export function useManagementBoard({
     syncShift("shift2Slots", computedShift2);
   }, [computedShift1, computedShift2, form, stayOnPageAfterSave]);
 
-  const applyPiOwnedActualsFromLabels = useCallback(
-    (byLabel: Record<string, string>) => {
-      const hydrated = hydrateManagementBoardValues(byLabel);
-      const applyShift = (shift: ShiftKey, rows: SlotRowValues[]) => {
-        rows.forEach((row, index) => {
-          const slotIndex = index as SlotIndex;
-          for (const key of PI_OWNED_SLOT_KEYS) {
-            form.resetField(slotFieldPath(shift, slotIndex, key), {
-              defaultValue: row[key] as never,
-            });
-          }
+  /**
+   * Live values are display-only, so `setValue` (not `resetField`, which skips
+   * unregistered read-only cells) without marking anything dirty or touched.
+   */
+  const applyServerOwnedSnapshot = useCallback(
+    (byLabel: Record<string, string>, keys: (keyof SlotRowValues)[]) => {
+      const pendingDemoActuals = demoActualFieldIdsRef.current;
+      const updates = serverOwnedSlotUpdates(
+        { shift1Slots: form.getValues("shift1Slots"), shift2Slots: form.getValues("shift2Slots") },
+        byLabel,
+        keys,
+      ).filter((update) => {
+        if (update.key !== "actualQty" || pendingDemoActuals.size === 0) return true;
+        const slotLabel =
+          update.shift === "shift1Slots" ? SHIFT_1_SLOTS[update.index] : SHIFT_2_SLOTS[update.index];
+        if (!slotLabel) return true;
+        const fieldId = fieldIdByLabel.get(getSlotFieldLabel(slotLabel, "Actual Quantity"));
+        return !fieldId || !pendingDemoActuals.has(fieldId);
+      });
+      for (const u of updates) {
+        form.setValue(slotFieldPath(u.shift, u.index, u.key), u.value as never, {
+          shouldDirty: false,
+          shouldTouch: false,
         });
-      };
-      applyShift("shift1Slots", hydrated.shift1Slots);
-      applyShift("shift2Slots", hydrated.shift2Slots);
+      }
+      if (editSnapshotRef.current) {
+        editSnapshotRef.current = applyServerOwnedUpdates(editSnapshotRef.current, updates);
+      }
     },
-    [form],
+    [form, fieldIdByLabel],
   );
 
   const updateCounterFromSnapshot = useCallback(
     (snapshot: ActiveManagementBoardLiveSnapshot) => {
-      const lastSeenAt = snapshot.device?.lastSeenAt ?? null;
-      if (!snapshot.device) {
+      const device = snapshot.device;
+      if (!device) {
         setCounterStatus({
           deviceCode: null,
           lastSeenAt: null,
-          label: "Production Counter: No device registered",
+          label: "Production Counter: None registered for this line",
           detail: null,
         });
         return;
       }
-      if (!lastSeenAt) {
+      const identity = [
+        device.name,
+        device.deviceCode ? `(${device.deviceCode})` : null,
+        device.isActive ? null : "· inactive",
+        device.otherDeviceCount > 0 ? `· and ${device.otherDeviceCount} more` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (!device.lastSeenAt) {
         setCounterStatus({
-          deviceCode: snapshot.device.deviceCode,
+          deviceCode: device.deviceCode,
           lastSeenAt: null,
           label: "Production Counter: No recent counts",
-          detail: snapshot.device.deviceCode,
+          detail: identity,
         });
         return;
       }
-      const timeLabel = new Date(lastSeenAt).toLocaleTimeString(undefined, {
+      const timeLabel = new Date(device.lastSeenAt).toLocaleTimeString(undefined, {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
       });
       setCounterStatus({
-        deviceCode: snapshot.device.deviceCode,
-        lastSeenAt,
+        deviceCode: device.deviceCode,
+        lastSeenAt: device.lastSeenAt,
         label: "Production Counter: Last update",
-        detail: timeLabel,
+        detail: `${timeLabel} · ${identity}`,
       });
     },
     [],
   );
 
+  const applyFetchedSnapshot = useCallback(
+    (snapshot: ActiveManagementBoardLiveSnapshot) => {
+      if (submissionId && snapshot.submissionId !== submissionId) {
+        const shownDay = form.getValues("date");
+        setBoardReplacedNotice(
+          snapshot.productionDayKey !== shownDay
+            ? "A new production day has started. Reload the page to open today's board."
+            : "This line's shared board has changed. Reload the page to open it.",
+        );
+        return;
+      }
+
+      updateCounterFromSnapshot(snapshot);
+      setDefectsDerived(snapshot.defectsDerived);
+      const snapshotDay = String(form.getValues("date") ?? "").slice(0, 10);
+      applyServerOwnedSnapshot(
+        snapshot.valuesByLabel,
+        serverOwnedSlotKeys(pmbDefectCellsReadOnly(snapshot.defectsDerived, snapshotDay)),
+      );
+
+      const remoteUpdatedAt = snapshot.updatedAt;
+      if (remoteUpdatedAt && remoteUpdatedAt !== expectedUpdatedAtRef.current) {
+        setExpectedUpdatedAt(remoteUpdatedAt);
+        expectedUpdatedAtRef.current = remoteUpdatedAt;
+      }
+    },
+    [submissionId, form, updateCounterFromSnapshot, applyServerOwnedSnapshot],
+  );
+
+  const fetchLiveSnapshot = useCallback(
+    async (startedGeneration: number) => {
+      const result = await getActiveManagementBoardLiveSnapshotAction(lineKey ?? null);
+      if (!shouldApplyLiveSnapshot(startedGeneration, snapshotGenerationRef.current)) return;
+      if (!result.success || !result.data) return;
+      applyFetchedSnapshot(result.data);
+    },
+    [lineKey, applyFetchedSnapshot],
+  );
+
+  const refreshLiveSnapshot = useCallback(async () => {
+    const generation = snapshotGenerationRef.current + 1;
+    snapshotGenerationRef.current = generation;
+    await fetchLiveSnapshot(generation);
+  }, [fetchLiveSnapshot]);
+
   // Poll ACTIVE board so Pi Actual Qty appears without a full browser refresh.
   // Runs in Assembly view and edit UI modes (stayOnPageAfterSave).
   useEffect(() => {
-    if (!stayOnPageAfterSave) return;
+    if (!stayOnPageAfterSave || boardReplacedNotice) return;
 
     let cancelled = false;
     let inFlight = false;
@@ -447,25 +717,14 @@ export function useManagementBoard({
         return;
       }
       inFlight = true;
+      const startedGeneration = snapshotGenerationRef.current;
       try {
-        const result = await getActiveManagementBoardLiveSnapshotAction();
-        if (cancelled || !result.success || !result.data) return;
-        const snapshot = result.data;
-        updateCounterFromSnapshot(snapshot);
-
-        const current = {
-          shift1Slots: form.getValues("shift1Slots"),
-          shift2Slots: form.getValues("shift2Slots"),
-        };
-        if (havePiOwnedActualsChanged(current, snapshot.valuesByLabel)) {
-          applyPiOwnedActualsFromLabels(snapshot.valuesByLabel);
+        const result = await getActiveManagementBoardLiveSnapshotAction(lineKey ?? null);
+        if (cancelled || !shouldApplyLiveSnapshot(startedGeneration, snapshotGenerationRef.current)) {
+          return;
         }
-
-        const remoteUpdatedAt = snapshot.updatedAt;
-        if (remoteUpdatedAt && remoteUpdatedAt !== expectedUpdatedAtRef.current) {
-          setExpectedUpdatedAt(remoteUpdatedAt);
-          expectedUpdatedAtRef.current = remoteUpdatedAt;
-        }
+        if (!result.success || !result.data) return;
+        applyFetchedSnapshot(result.data);
       } finally {
         inFlight = false;
       }
@@ -486,7 +745,12 @@ export function useManagementBoard({
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [stayOnPageAfterSave, applyPiOwnedActualsFromLabels, updateCounterFromSnapshot, form]);
+  }, [
+    stayOnPageAfterSave,
+    boardReplacedNotice,
+    lineKey,
+    applyFetchedSnapshot,
+  ]);
 
   const mapToSubmissionValues = useCallback(
     (values: ManagementBoardFormValues) => {
@@ -546,11 +810,14 @@ export function useManagementBoard({
         },
       );
 
+      const day = calcProductionDaySlotsClean(
+        values.shift1Slots,
+        values.shift2Slots,
+      );
       const appendShiftSlots = (
-        slots: SlotRowValues[],
+        calculatedRows: SlotRowValues[],
         slotLabels: readonly string[],
       ) => {
-        const calculatedRows = calcShiftSlotsClean(slots) as SlotRowValues[];
         calculatedRows.forEach((slot, slotIndex) => {
           const slotLabel = slotLabels[slotIndex];
           for (const fieldKey of SLOT_FIELDS) {
@@ -569,8 +836,8 @@ export function useManagementBoard({
         });
       };
 
-      appendShiftSlots(values.shift1Slots, SHIFT_1_SLOTS);
-      appendShiftSlots(values.shift2Slots, SHIFT_2_SLOTS);
+      appendShiftSlots(day.shift1 as SlotRowValues[], SHIFT_1_SLOTS);
+      appendShiftSlots(day.shift2 as SlotRowValues[], SHIFT_2_SLOTS);
 
       submissionValues.push(
         {
@@ -638,18 +905,25 @@ export function useManagementBoard({
           (statusOverride as SubmissionStatus | undefined) ??
           (initialStatus as SubmissionStatus | undefined) ??
           SubmissionStatus.PENDING;
+        const payload = buildPmbSavePayload(
+          submissionValues,
+          mapToSubmissionValues(editSnapshotRef.current ?? initialDefaults),
+          serverOwnedFieldIds(fieldIdByLabel, serverOwnedSlotKeys(defectCellsReadOnly)),
+          demoActualFieldIdsRef.current,
+        );
         const result = await updateSubmissionAction(submissionId, formId, {
           status,
-          values: submissionValues,
-          ...(expectedUpdatedAt
-            ? { expectedUpdatedAt }
-            : {}),
+          ...(initialStatus ? { baseStatus: initialStatus as SubmissionStatus } : {}),
+          values: payload.values,
+          baseValues: payload.baseValues,
         });
 
         if (!result.success) {
           toast.error(result.error ?? "Update failed");
           return;
         }
+
+        demoActualFieldIdsRef.current = new Set();
 
         if (result.data?.updatedAt) {
           const nextUpdatedAt = new Date(result.data.updatedAt).toISOString();
@@ -658,7 +932,16 @@ export function useManagementBoard({
         }
 
         if (stayOnPageAfterSave) {
-          const savedValues = form.getValues();
+          const labelById = new Map(
+            (result.data?.formVersion.fields ?? []).map((f) => [f.id, f.label]),
+          );
+          const savedByLabel: Record<string, string> = {};
+          for (const v of result.data?.values ?? []) {
+            const label = labelById.get(v.fieldId);
+            if (label) savedByLabel[label] = v.value ?? "";
+          }
+          const savedValues =
+            labelById.size > 0 ? hydrateManagementBoardValues(savedByLabel) : form.getValues();
           form.reset(savedValues);
           editSnapshotRef.current = structuredClone(savedValues);
           setBoardUiMode("view");
@@ -667,8 +950,16 @@ export function useManagementBoard({
           setJustSaved(true);
           if (justSavedTimeoutRef.current) clearTimeout(justSavedTimeoutRef.current);
           justSavedTimeoutRef.current = setTimeout(() => setJustSaved(false), 2000);
+          const savedLineKey = normalizeLineKey(savedValues.lineNo);
+          if (!lineKeysMatch(savedLineKey, lineKey)) {
+            onLineKeyChange?.(savedLineKey);
+          }
           toast.success("Saved");
         } else {
+          const savedLineKey = normalizeLineKey(values.lineNo);
+          if (!lineKeysMatch(savedLineKey, lineKey)) {
+            onLineKeyChange?.(savedLineKey);
+          }
           toast.success("Record updated");
           router.push(backHref ?? `/records/${submissionId}`);
         }
@@ -734,8 +1025,38 @@ export function useManagementBoard({
     } else {
       form.reset(form.getValues());
     }
+    demoActualFieldIdsRef.current = new Set();
     setBoardUiMode("view");
   }, [form, stayOnPageAfterSave]);
+
+  /** Demo utility: fill Plan/Actual in local form state only (does not save). */
+  const applyDemoQuantities = useCallback(() => {
+    const values = form.getValues();
+    const next = generateDemoQuantities({
+      shift1Slots: values.shift1Slots.map((row) => ({ ...row })),
+      shift2Slots: values.shift2Slots.map((row) => ({ ...row })),
+      formDate: values.date,
+    });
+    demoActualFieldIdsRef.current = demoActualFieldIdsForSlots(
+      next.generatedActualSlotLabels,
+      fieldIdByLabel,
+    );
+    for (const shift of ["shift1Slots", "shift2Slots"] as const) {
+      const rows = next[shift];
+      rows.forEach((row, index) => {
+        form.setValue(
+          slotFieldPath(shift, index as SlotIndex, "planQty"),
+          (row.planQty ?? "") as never,
+          { shouldDirty: true, shouldValidate: true },
+        );
+        form.setValue(
+          slotFieldPath(shift, index as SlotIndex, "actualQty"),
+          (row.actualQty ?? "") as never,
+          { shouldDirty: true, shouldValidate: true },
+        );
+      });
+    }
+  }, [form, fieldIdByLabel]);
 
   const resetForAnother = useCallback(() => {
     form.reset(buildDefaultValues());
@@ -832,19 +1153,24 @@ export function useManagementBoard({
     fieldsReadOnly,
     boardUiMode,
     lockProductionDate,
+    lockProductionLine,
     stayOnPageAfterSave,
     boardSaveStatus,
     counterStatus,
+    defectsDerived: defectCellsReadOnly,
+    boardReplacedNotice,
     saveButtonLabel,
     handleSubmit,
     handleSaveDraft,
     enterBoardEdit,
     cancelBoardEdit,
+    applyDemoQuantities,
     resetForAnother,
     duplicateDialogOpen,
     setDuplicateDialogOpen,
     duplicateSubmissionId,
     confirmSubmitAnother,
+    refreshLiveSnapshot,
   };
 }
 

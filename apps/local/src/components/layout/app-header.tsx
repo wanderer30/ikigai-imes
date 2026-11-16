@@ -54,7 +54,18 @@ export function AppHeader({ description, actions }: AppHeaderProps) {
   );
 }
 
-export function PageContent({ children }: { children: ReactNode }) {
+export function PageContent({
+  children,
+  fill = false,
+}: {
+  children: ReactNode;
+  /** Fill the main pane without scrolling (single-screen boards). Default: padded scroller. */
+  fill?: boolean;
+}) {
+  if (fill) {
+    return <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">{children}</div>;
+  }
+
   return (
     <div className="flex-1 overflow-auto p-6">
       <div className="mx-auto w-full max-w-7xl">{children}</div>

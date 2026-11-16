@@ -1,11 +1,20 @@
 import { FileText, Info } from "lucide-react";
 import { getProductionDayKey, manilaWallTimeToUtcDate, PRODUCTION_DAY_START_HOUR } from "@mes/shared";
+import { UserRole } from "@prisma/client";
 import { requireAuth } from "@/lib/session";
+import { getActorFromSession } from "@/lib/audit-helpers";
 import { getPublishedFormsByDepartment } from "@/lib/services/form.service";
 import { getDefectLossReportPrefillValues } from "@/lib/services/defect-loss-report.service";
-import { getPCRAssemblyPrefillFromManagementBoard } from "@/lib/services/pcr-assembly-prefill.service";
 import { getFormPersonnelNames } from "@/lib/services/form-personnel.service";
-import { ensureActiveManagementBoard } from "@/lib/services/active-management-board.service";
+import {
+  getStandardAvailableLines,
+  listDefectEventsForDay,
+} from "@/lib/services/assembly-shared-records.service";
+import {
+  getDlrV2Context,
+  selfHealDerivedBoards,
+} from "@/lib/services/pmb-defect-projection.service";
+import type { AssemblyWorkflowContext } from "@/lib/types/dedicated-form-edit";
 import { createLogger } from "@/lib/logger";
 import { AppHeader, PageContent } from "@/components/layout/app-header";
 import { DepartmentGroupPanel } from "@/components/forms/DepartmentGroupPanel";
@@ -44,26 +53,55 @@ function formatDayBanner(dayKey: string) {
   return { dateLabel, rangeLabel, dayKey };
 }
 
-export default async function AssemblyFormsPage() {
+type PageProps = {
+  searchParams: Promise<{ form?: string | string[] }>;
+};
+
+export default async function AssemblyFormsPage({ searchParams }: PageProps) {
   const session = await requireAuth();
+  const { form: requestedForm } = await searchParams;
+  const initialFormId = typeof requestedForm === "string" ? requestedForm : null;
   const productionDayKey = getProductionDayKey();
 
   try {
-    const activeBoard = await ensureActiveManagementBoard(session.user.id);
-
-    const [forms, defectLossPrefillValues, personnel, pcrShiftPrefill] =
-      await Promise.all([
-        getPublishedFormsByDepartment("Assembly"),
-        getDefectLossReportPrefillValues(session.user.id),
-        getFormPersonnelNames(),
-        getPCRAssemblyPrefillFromManagementBoard(session.user.id),
-      ]);
-
-    const banner = formatDayBanner(activeBoard.productionDayKey);
-    const initialValuesByLabel: Record<string, string> = {};
-    for (const row of activeBoard.values) {
-      initialValuesByLabel[row.field.label] = row.value ?? "";
+    const actor = getActorFromSession(session);
+    try {
+      await selfHealDerivedBoards(productionDayKey, {
+        id: actor.actorId,
+        name: actor.actorName,
+        role: actor.actorRole,
+      });
+    } catch (error) {
+      log.warn("PMB defect self-heal failed; showing stored values", {
+        productionDayKey,
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     }
+
+    const availableLines = await getStandardAvailableLines(productionDayKey);
+
+    const [forms, defectLossPrefillValues, personnel, dlrContext, defectEvents] = await Promise.all([
+      getPublishedFormsByDepartment("Assembly"),
+      getDefectLossReportPrefillValues(session.user.id, null),
+      getFormPersonnelNames(),
+      getDlrV2Context(),
+      listDefectEventsForDay(productionDayKey),
+    ]);
+
+    const assemblyContext: AssemblyWorkflowContext = {
+      productionDayKey,
+      availableLines,
+      dlrV2Installed: dlrContext !== null,
+      dlrV2Error: dlrContext?.configurationError ?? null,
+      dlrCutoverDayKey: dlrContext?.cutoverDayKey ?? null,
+      currentUserId: session.user.id,
+      isAdmin: session.user.role === UserRole.ADMIN,
+      defectEvents,
+      sharedPcr: null,
+      pcrInitialPrefill: null,
+    };
+
+    const banner = formatDayBanner(productionDayKey);
 
     return (
       <PageContent>
@@ -119,16 +157,10 @@ export default async function AssemblyFormsPage() {
               defectLossPrefillValues={defectLossPrefillValues}
               workerNames={personnel.workerNames}
               nurseNames={personnel.nurseNames}
-              pcrShiftPrefill={pcrShiftPrefill}
-              managementBoardEdit={{
-                mode: "edit",
-                submissionId: activeBoard.id,
-                initialStatus: activeBoard.status,
-                initialValuesByLabel,
-                expectedUpdatedAt: activeBoard.updatedAt.toISOString(),
-                stayOnPageAfterSave: true,
-                lockProductionDate: true,
-              }}
+              pcrShiftPrefill={null}
+              assemblyContext={assemblyContext}
+              initialFormId={initialFormId}
+              managementBoardEdit={null}
             />
           </div>
         )}

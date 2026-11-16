@@ -13,9 +13,15 @@ export const createSubmissionSchema = z.object({
 
 export const updateSubmissionSchema = z.object({
   status: z.nativeEnum(SubmissionStatus),
+  /** Status shown when the form was loaded; a save only changes status if it is still current. */
+  baseStatus: z.nativeEnum(SubmissionStatus).optional(),
   values: z.array(submissionValueSchema),
   /** ISO timestamp of FormSubmission.updatedAt when the form was loaded. */
   expectedUpdatedAt: z.string().min(1).optional(),
+  /** PMB: value of each submitted field when the form was loaded (per-field conflict check). */
+  baseValues: z.array(z.object({ fieldId: z.string(), value: z.string() })).optional(),
+  /** DLR hour correction. The server accepts only a shift-schedule slot label. */
+  destinationSlot: z.string().optional(),
 });
 
 export const submissionQuerySchema = z.object({

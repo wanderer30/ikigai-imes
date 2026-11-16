@@ -25,7 +25,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { submissionStatusLabels } from "@/lib/constants";
-import { isAssemblyDedicatedForm } from "@/lib/types/dedicated-form-edit";
+import type { MetadataResolution } from "@/lib/assembly/pmb-metadata";
+import { isAssemblyDedicatedForm, type PcrSourceInfo } from "@/lib/types/dedicated-form-edit";
 
 type EditSubmissionClientProps = {
   submissionId: string;
@@ -37,6 +38,10 @@ type EditSubmissionClientProps = {
   values: { fieldId: string; value: string }[];
   isAdmin: boolean;
   backHref: string;
+  expectedUpdatedAt?: string;
+  defectsDerived?: boolean;
+  pcrSource?: PcrSourceInfo | null;
+  pmbMetadata?: MetadataResolution | null;
 };
 
 export function EditSubmissionClient({
@@ -49,6 +54,10 @@ export function EditSubmissionClient({
   values,
   isAdmin,
   backHref,
+  expectedUpdatedAt,
+  defectsDerived,
+  pcrSource = null,
+  pmbMetadata = null,
 }: EditSubmissionClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
@@ -103,6 +112,7 @@ export function EditSubmissionClient({
   ) {
     const result = await updateSubmissionAction(submissionId, formId, {
       status: isAdmin ? status : initialStatus,
+      baseStatus: initialStatus,
       values: formValues,
     });
 
@@ -163,6 +173,10 @@ export function EditSubmissionClient({
               initialValuesByLabel={initialValuesByLabel}
               backHref={backHref}
               statusOverride={status}
+              expectedUpdatedAt={expectedUpdatedAt}
+              defectsDerived={defectsDerived}
+              pcrSource={pcrSource}
+              pmbMetadata={pmbMetadata}
             />
           ) : (
             <DynamicFormRenderer

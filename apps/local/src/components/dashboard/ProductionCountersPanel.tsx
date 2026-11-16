@@ -1,8 +1,12 @@
 import type { ProductionCounterItem } from "@/lib/services/dashboard.service";
+import { COUNTER_ACTUAL_LABEL } from "@/components/dashboard/board-format";
+import { dashboardLineLabel } from "@/lib/dashboard/assembly-line-label";
 import { cn } from "@/lib/utils";
 
 type ProductionCountersPanelProps = {
   counters: ProductionCounterItem[];
+  /** Line keys already on the board, so a null counter and key "1" do not share a name. */
+  lineKeys?: Array<string | null>;
 };
 
 function formatClock(date: Date) {
@@ -28,7 +32,11 @@ function statusCopy(counter: ProductionCounterItem) {
   return { primary: last, secondary: null, active: false };
 }
 
-export function ProductionCountersPanel({ counters }: ProductionCountersPanelProps) {
+export function ProductionCountersPanel({
+  counters,
+  lineKeys = [],
+}: ProductionCountersPanelProps) {
+  const presentKeys = [...lineKeys, ...counters.map((counter) => counter.lineCode)];
   if (counters.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
@@ -41,9 +49,7 @@ export function ProductionCountersPanel({ counters }: ProductionCountersPanelPro
     <ul className="space-y-3">
       {counters.map((counter) => {
         const status = statusCopy(counter);
-        const title = counter.lineCode
-          ? `${counter.deviceCode} · ${counter.lineCode}`
-          : counter.deviceCode;
+        const title = `${counter.deviceCode} · ${dashboardLineLabel(counter.lineCode, presentKeys)}`;
 
         return (
           <li
@@ -70,7 +76,7 @@ export function ProductionCountersPanel({ counters }: ProductionCountersPanelPro
               ) : null}
             </div>
             <div className="text-right">
-              <p className="text-xs text-muted-foreground">Actual</p>
+              <p className="text-xs text-muted-foreground">{COUNTER_ACTUAL_LABEL}</p>
               <p className="text-lg font-semibold tabular-nums text-foreground">
                 {counter.actualQty.toLocaleString()}
               </p>

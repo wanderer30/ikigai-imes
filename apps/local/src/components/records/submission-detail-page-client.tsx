@@ -2,9 +2,10 @@
 
 import { UserRole } from "@prisma/client";
 import { Printer } from "lucide-react";
-import { canEditSubmission } from "@/lib/submission-access";
+import { canDeleteSubmission, canEditSubmission } from "@/lib/submission-access";
 import type { SubmissionDetail } from "@/lib/services/submission.service";
-import { isAssemblyDedicatedForm } from "@/lib/types/dedicated-form-edit";
+import type { MetadataResolution } from "@/lib/assembly/pmb-metadata";
+import { isAssemblyDedicatedForm, type PcrSourceInfo } from "@/lib/types/dedicated-form-edit";
 import { BackLink, PageCard, PageContent } from "@/components/layout/app-header";
 import { SubmissionDetail as SubmissionDetailView } from "@/components/records/SubmissionDetail";
 import { SubmissionStatusMenu } from "@/components/records/SubmissionStatusMenu";
@@ -25,6 +26,8 @@ type SubmissionDetailPageClientProps = {
     formName: string;
     fields: PaperViewField[];
     initialValuesByLabel: Record<string, string>;
+    pcrSource?: PcrSourceInfo | null;
+    pmbMetadata?: MetadataResolution | null;
   } | null;
 };
 
@@ -34,10 +37,15 @@ export function SubmissionDetailPageClient({
   currentUserId,
   paperView = null,
 }: SubmissionDetailPageClientProps) {
+  const role = isAdmin ? UserRole.ADMIN : UserRole.STANDARD_USER;
   const editable = canEditSubmission(
-    { createdBy: detail.createdBy, status: detail.status },
+    { createdBy: detail.createdBy, status: detail.status, formName: detail.formName },
     currentUserId,
-    isAdmin ? UserRole.ADMIN : UserRole.STANDARD_USER,
+    role,
+  );
+  const deletable = canDeleteSubmission(
+    { formName: detail.formName, idempotencyKey: detail.idempotencyKey },
+    role,
   );
 
   const usePaperView = Boolean(
@@ -68,6 +76,7 @@ export function SubmissionDetailPageClient({
               submissionId={detail.id}
               currentStatus={detail.status}
               variant="button"
+              canDelete={deletable}
             />
           ) : null}
           <Button variant="outline" size="sm" onClick={() => window.print()}>
@@ -88,6 +97,8 @@ export function SubmissionDetailPageClient({
             submissionId={detail.id}
             initialStatus={detail.status}
             initialValuesByLabel={paperView.initialValuesByLabel}
+            pcrSource={paperView.pcrSource ?? null}
+            pmbMetadata={paperView.pmbMetadata ?? null}
           />
         </div>
       ) : (

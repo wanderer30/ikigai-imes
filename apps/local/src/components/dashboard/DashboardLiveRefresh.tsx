@@ -2,11 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { getDashboardLiveStatsAction } from "@/lib/actions/dashboard.actions";
-import { AdminDashboard } from "@/components/dashboard/AdminDashboard";
-import { DashboardGreeting } from "@/components/dashboard/DashboardGreeting";
-import { UserDashboard } from "@/components/dashboard/UserDashboard";
-import type { DashboardStats } from "@/lib/services/dashboard.service";
-import { formatSubmissionDate } from "@/lib/utils/dates";
+import { AssemblyDashboardView } from "@/components/dashboard/AssemblyDashboardView";
+import { isAssemblyBoardLayout } from "@/lib/dashboard/assembly-board-layout";
+import type { DashboardStats, LiveDashboardStats } from "@/lib/services/dashboard.service";
 
 /** Same cadence as Assembly's Management Board live poll. */
 const DASHBOARD_POLL_MS = 4_000;
@@ -14,7 +12,6 @@ const DASHBOARD_POLL_MS = 4_000;
 type DashboardLiveRefreshProps = {
   initialStats?: DashboardStats | null;
   isAdmin: boolean;
-  userName: string;
 };
 
 function asDate(value: Date | string | null | undefined): Date | null {
@@ -30,10 +27,11 @@ function isDashboardStats(value: unknown): value is DashboardStats {
 }
 
 /** Server actions JSON-serialize Dates; keep the existing dashboard components on Date. */
-function reviveDashboardStats(stats: unknown): DashboardStats | null {
+function reviveDashboardStats(stats: unknown): LiveDashboardStats | null {
   if (!isDashboardStats(stats)) return null;
   return {
     ...stats,
+    assemblyBoard: isAssemblyBoardLayout(stats.assemblyBoard) ? stats.assemblyBoard : null,
     lastUpdated: asDate(stats.lastUpdated) ?? new Date(),
     productionCounters: stats.productionCounters.map((counter) => ({
       ...counter,
@@ -58,14 +56,15 @@ function unwrapLiveStats(result: unknown): unknown {
   return result;
 }
 
-export function DashboardLiveRefresh({
-  initialStats,
-  isAdmin,
-  userName,
-}: DashboardLiveRefreshProps) {
-  const [stats, setStats] = useState<DashboardStats | null>(() =>
+export function DashboardLiveRefresh({ initialStats, isAdmin }: DashboardLiveRefreshProps) {
+  const [stats, setStats] = useState<LiveDashboardStats | null>(() =>
     reviveDashboardStats(initialStats),
   );
+  const [receivedAt, setReceivedAt] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setReceivedAt(new Date());
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +80,10 @@ export function DashboardLiveRefresh({
         const result = await getDashboardLiveStatsAction();
         if (cancelled) return;
         const next = reviveDashboardStats(unwrapLiveStats(result));
-        if (next) setStats(next);
+        if (next) {
+          setStats(next);
+          setReceivedAt(new Date());
+        }
       } finally {
         inFlight = false;
       }
@@ -103,21 +105,5 @@ export function DashboardLiveRefresh({
     };
   }, []);
 
-  return (
-    <>
-      <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <DashboardGreeting userName={userName} />
-        <p className="text-xs text-muted-foreground">
-          Last updated: {stats ? formatSubmissionDate(stats.lastUpdated) : "—"}
-        </p>
-      </div>
-      {stats ? (
-        isAdmin ? (
-          <AdminDashboard stats={stats} />
-        ) : (
-          <UserDashboard stats={stats} />
-        )
-      ) : null}
-    </>
-  );
+  return <AssemblyDashboardView stats={stats} isAdmin={isAdmin} receivedAt={receivedAt} />;
 }

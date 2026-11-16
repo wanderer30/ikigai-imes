@@ -3,7 +3,15 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildMdnsAdvertiseConfig, startMesMdnsAdvertise } from "./mdns-advertise";
+import {
+  MDNS_WATCH_INTERVAL_MS,
+  beginMdnsAdvertisement,
+  buildMdnsAdvertiseConfig,
+  shouldRepublish,
+  startMesMdnsAdvertise,
+  stopMesMdnsAdvertise,
+  type MdnsAdvertiseSettings,
+} from "./mdns-advertise";
 
 const FINGERPRINT = "abcdef0123456789deadbeefcafebabe";
 const SRC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,6 +70,95 @@ describe("packaged Next instrumentation bootstrap", () => {
     assert.match(hook, /export async function register/);
     assert.match(hook, /startMesMdnsAdvertise/);
     assert.match(hook, /NEXT_RUNTIME === "nodejs"/);
+  });
+
+  it("republishes only when the LAN address changes to a different address", () => {
+    assert.equal(shouldRepublish("192.168.254.104", "192.168.254.104"), false);
+    assert.equal(shouldRepublish("192.168.254.104", null), false);
+    assert.equal(shouldRepublish("192.168.254.104", "192.168.0.100"), true);
+    assert.equal(shouldRepublish(null, "192.168.0.100"), true);
+  });
+
+  it("keeps one watcher, one advertisement, and the original service identity", () => {
+    const config = buildMdnsAdvertiseConfig(
+      { MES_HOSTNAME_SLUG: "stanley-01", PORT: "3000" },
+      "192.168.254.104",
+      FINGERPRINT,
+    );
+    assert.equal(config.disabled, false);
+    if (config.disabled) return;
+
+    let address = config.lanIPv4;
+    const published: MdnsAdvertiseSettings[] = [];
+    const stopped: string[] = [];
+    let scheduled = null as (() => void) | null;
+    let intervalMs = 0;
+    let clears = 0;
+
+    const deps = {
+      readLanIPv4: () => address,
+      publish: (settings: MdnsAdvertiseSettings) => {
+        published.push(settings);
+        return {
+          stop() {
+            stopped.push(settings.lanIPv4 ?? "unbound");
+          },
+        };
+      },
+      schedule: (fn: () => void, ms: number) => {
+        assert.equal(scheduled, null);
+        scheduled = fn;
+        intervalMs = ms;
+        return () => {
+          clears += 1;
+          scheduled = null;
+        };
+      },
+    };
+
+    try {
+      const started = beginMdnsAdvertisement(config, deps);
+      assert.equal(started.ok, true);
+      assert.equal(started.status, "started");
+      assert.equal(published.length, 1);
+      assert.equal(published[0].name, config.name);
+      assert.equal(published[0].port, 3000);
+      assert.deepEqual(published[0].txt, config.txt);
+      assert.equal(intervalMs, MDNS_WATCH_INTERVAL_MS);
+      assert.equal(scheduled === null, false);
+
+      const again = beginMdnsAdvertisement(config, deps);
+      assert.equal(again.status, "already-running");
+      assert.equal(published.length, 1);
+      assert.equal(clears, 0);
+
+      address = "192.168.254.104";
+      scheduled?.();
+      assert.equal(published.length, 1);
+
+      address = null;
+      scheduled?.();
+      assert.equal(published.length, 1);
+      assert.equal(stopped.length, 0);
+
+      address = "192.168.0.100";
+      scheduled?.();
+      assert.deepEqual(stopped, ["192.168.254.104"]);
+      assert.equal(published.length, 2);
+      assert.equal(published[1].lanIPv4, "192.168.0.100");
+      assert.equal(published[1].name, config.name);
+      assert.deepEqual(published[1].txt, config.txt);
+      assert.equal(published[1].port, config.port);
+      assert.equal(scheduled === null, false);
+
+      stopMesMdnsAdvertise();
+      assert.equal(clears, 1);
+      assert.deepEqual(stopped, ["192.168.254.104", "192.168.0.100"]);
+      stopMesMdnsAdvertise();
+      assert.equal(clears, 1);
+    } finally {
+      stopMesMdnsAdvertise();
+    }
   });
 
   it("startMesMdnsAdvertise is the bootstrap and skips publish when disabled", async () => {

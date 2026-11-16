@@ -5,6 +5,10 @@ import { formatRelativeTime } from "@/lib/utils/dates";
 
 type CounterActivityFeedProps = {
   items: CounterActivityItem[];
+  /** Reference time for "x minutes ago"; defaults to the current time. */
+  now?: Date;
+  /** Link each event to its Management Board record; off for sample data. */
+  recordLinks?: boolean;
 };
 
 function formatClock(date: Date) {
@@ -15,7 +19,7 @@ function formatClock(date: Date) {
   });
 }
 
-export function CounterActivityFeed({ items }: CounterActivityFeedProps) {
+export function CounterActivityFeed({ items, now, recordLinks = true }: CounterActivityFeedProps) {
   if (items.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
@@ -41,16 +45,18 @@ export function CounterActivityFeed({ items }: CounterActivityFeedProps) {
               +{item.acceptedQuantity} Production Count
             </p>
             <p className="text-xs text-muted-foreground">
-              {item.slotLabel} · {formatRelativeTime(item.timestamp)}
+              {item.slotLabel} · {formatRelativeTime(item.timestamp, now)}
             </p>
           </div>
-          <Link
-            href={`/records/${item.submissionId}`}
-            className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-            aria-label="View management board"
-          >
-            <ArrowRight className="size-4" />
-          </Link>
+          {recordLinks ? (
+            <Link
+              href={`/records/${item.submissionId}`}
+              className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+              aria-label="View management board"
+            >
+              <ArrowRight className="size-4" />
+            </Link>
+          ) : null}
         </li>
       ))}
     </ul>

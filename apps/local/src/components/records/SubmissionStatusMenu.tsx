@@ -40,12 +40,15 @@ type SubmissionStatusMenuProps = {
   submissionId: string;
   currentStatus: SubmissionStatus;
   variant?: "icon" | "button";
+  /** False for records that can't be hard-deleted (v2 Defect Loss Reports). */
+  canDelete?: boolean;
 };
 
 export function SubmissionStatusMenu({
   submissionId,
   currentStatus,
   variant = "icon",
+  canDelete = true,
 }: SubmissionStatusMenuProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -60,7 +63,9 @@ export function SubmissionStatusMenu({
         toast.error(result.error ?? "Failed to update status");
         return;
       }
-      toast.success("Status updated");
+      toast.success(
+        `Status changed from ${submissionStatusLabels[currentStatus]} to ${submissionStatusLabels[status]}`,
+      );
       router.refresh();
     });
   }
@@ -97,7 +102,7 @@ export function SubmissionStatusMenu({
           }
         >
           {variant === "icon" ? <MoreHorizontal className="size-3.5" /> : null}
-          {variant === "button" ? "Change Status" : null}
+          {variant === "button" ? (pending ? "Updating status..." : "Change Status") : null}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {adminStatusOptions.map((status) => (
@@ -109,15 +114,19 @@ export function SubmissionStatusMenu({
               {submissionStatusLabels[status]}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={pending}
-            onClick={() => setConfirmOpen(true)}
-          >
-            <Trash2 className="size-3.5" />
-            Delete record
-          </DropdownMenuItem>
+          {canDelete ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={pending}
+                onClick={() => setConfirmOpen(true)}
+              >
+                <Trash2 className="size-3.5" />
+                Delete record
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
 

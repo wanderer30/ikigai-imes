@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { UserStatus } from "@prisma/client";
+import { isKnownDefaultPassword } from "@/lib/auth/default-passwords";
 import { db } from "@/lib/db";
 import {
   createUserSchema,
@@ -7,6 +8,14 @@ import {
   type CreateUserInput,
   type UpdateUserInput,
 } from "@/lib/validation/user.schema";
+
+function assertNotDefaultPassword(password: string): void {
+  if (isKnownDefaultPassword(password)) {
+    throw new Error(
+      "Choose a password that is not a known system default (admin123 / user123)",
+    );
+  }
+}
 
 export async function listActiveWorkerNames(): Promise<string[]> {
   const users = await db.user.findMany({
@@ -57,6 +66,7 @@ export async function createUser(input: CreateUserInput) {
     throw new Error("Username already exists");
   }
 
+  assertNotDefaultPassword(data.password);
   const passwordHash = await bcrypt.hash(data.password, 12);
 
   return db.user.create({
@@ -103,6 +113,7 @@ export async function updateUser(id: string, input: UpdateUserInput) {
   };
 
   if (data.password) {
+    assertNotDefaultPassword(data.password);
     updateData.passwordHash = await bcrypt.hash(data.password, 12);
   }
 

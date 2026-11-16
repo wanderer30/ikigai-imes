@@ -12,19 +12,14 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const session = await requireAuth();
   const isAdmin = session.user.role === UserRole.ADMIN;
-  const userName = session.user.name ?? session.user.username ?? "User";
 
   const stats = isAdmin
     ? await getAdminDashboardStats()
     : await getUserDashboardStats(session.user.id);
 
   return (
-    <PageContent>
-      <DashboardLiveRefresh
-        initialStats={stats}
-        isAdmin={isAdmin}
-        userName={userName}
-      />
+    <PageContent fill>
+      <DashboardLiveRefresh initialStats={stats} isAdmin={isAdmin} />
     </PageContent>
   );
 }

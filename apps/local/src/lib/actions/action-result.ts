@@ -1,5 +1,10 @@
 import { ZodError } from "zod";
 import { createLogger, type LogContext } from "@/lib/logger";
+import {
+  SYSTEM_BUSY_MESSAGE,
+  SystemBusyError,
+  isRetryableLockError,
+} from "@/lib/services/assembly-record-lock";
 
 export type ActionSuccess<T> = { success: true; data: T };
 export type ActionSuccessVoid = { success: true };
@@ -34,6 +39,7 @@ export function toErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ZodError) {
     return error.issues.map((issue) => issue.message).join("; ");
   }
+  if (error instanceof SystemBusyError || isRetryableLockError(error)) return SYSTEM_BUSY_MESSAGE;
   if (error instanceof Error && error.message.trim()) {
     const message = error.message.trim();
     if (!isTechnicalErrorMessage(message)) return message;

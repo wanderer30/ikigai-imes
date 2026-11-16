@@ -76,6 +76,30 @@ export const HEADER_FIELD_LABELS = {
   reportReceivedByDate: "Report Received By Date",
 } as const;
 
+/** Fields added in DLR v2: server-captured at the Report Defect click. */
+export const DLR_V2_FIELD_LABELS = {
+  reportedAt: "Reported At",
+  pmbSlot: "PMB Slot",
+} as const;
+
+/** Marker field present only on the v2+ schema — used by the seed idempotency check. */
+export const DLR_V2_MARKER_FIELD = DLR_V2_FIELD_LABELS.reportedAt;
+
+export const DLR_IDEMPOTENCY_PREFIX = "dlr:";
+
+export function dlrIdempotencyKey(reportId: string): string {
+  return `${DLR_IDEMPOTENCY_PREFIX}${reportId}`;
+}
+
+/** Captured at the click; never changed by create retries, edits or status changes. */
+export const DLR_CAPTURED_FIELD_LABELS: readonly string[] = [
+  DLR_V2_FIELD_LABELS.reportedAt,
+  DLR_V2_FIELD_LABELS.pmbSlot,
+  HEADER_FIELD_LABELS.productionDate,
+  HEADER_FIELD_LABELS.shift,
+  HEADER_FIELD_LABELS.lineNo,
+];
+
 const FG_ROW_SUFFIXES = {
   defectCodeName: "Defect Code/Name",
   processName: "Process Name",

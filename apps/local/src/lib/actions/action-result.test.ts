@@ -6,6 +6,8 @@ import {
   toErrorMessage,
 } from "./action-result";
 import { ZodError, z } from "zod";
+import { Prisma } from "@prisma/client";
+import { SystemBusyError } from "@/lib/services/assembly-record-lock";
 
 describe("isTechnicalErrorMessage", () => {
   it("flags Prisma and connection noise", () => {
@@ -41,6 +43,22 @@ describe("toErrorMessage", () => {
 
   it("uses fallback for unknown", () => {
     assert.equal(toErrorMessage(null, "fallback"), "fallback");
+  });
+
+  it("shows a clear busy message for lock timeouts and exhausted retries", () => {
+    const busy = "The system is busy, please try again.";
+    assert.equal(toErrorMessage(new SystemBusyError(), "fallback"), busy);
+    assert.equal(
+      toErrorMessage(
+        new Prisma.PrismaClientKnownRequestError("Lock wait timeout exceeded", {
+          code: "P2034",
+          clientVersion: "test",
+        }),
+        "fallback",
+      ),
+      busy,
+    );
+    assert.equal(toErrorMessage(new Error("SQLITE_BUSY: database is locked"), "fallback"), busy);
   });
 
   it("joins Zod issues", () => {

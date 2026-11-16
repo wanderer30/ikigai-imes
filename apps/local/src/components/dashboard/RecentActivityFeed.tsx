@@ -7,6 +7,10 @@ import { cn } from "@/lib/utils";
 
 type RecentActivityFeedProps = {
   items: ActivityItem[];
+  /** Reference time for "x minutes ago"; defaults to the current time. */
+  now?: Date;
+  /** Link entries to their records; off for sample data. */
+  recordLinks?: boolean;
 };
 
 function getInitials(name: string) {
@@ -18,7 +22,7 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-export function RecentActivityFeed({ items }: RecentActivityFeedProps) {
+export function RecentActivityFeed({ items, now, recordLinks = true }: RecentActivityFeedProps) {
   if (items.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
@@ -30,7 +34,9 @@ export function RecentActivityFeed({ items }: RecentActivityFeedProps) {
   return (
     <ul className="max-h-80 space-y-3 overflow-y-auto pr-1">
       {items.map((item) => {
-        const href = item.entityHref ?? (item.submissionId ? `/records/${item.submissionId}` : undefined);
+        const href = recordLinks
+          ? (item.entityHref ?? (item.submissionId ? `/records/${item.submissionId}` : undefined))
+          : undefined;
 
         return (
           <li
@@ -49,13 +55,13 @@ export function RecentActivityFeed({ items }: RecentActivityFeedProps) {
               {getInitials(item.userName)}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-foreground">
+              <p className="text-sm break-words text-foreground">
                 <span className="font-medium">{item.userName}</span>
                 {" · "}
                 {item.message}
               </p>
               <p className="text-xs text-muted-foreground">
-                {formatRelativeTime(item.timestamp)}
+                {formatRelativeTime(item.timestamp, now)}
               </p>
             </div>
             {href ? (

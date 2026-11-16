@@ -17,6 +17,8 @@ export const AuditAction = {
   SUBMISSION_STATUS_CHANGED: "SUBMISSION_STATUS_CHANGED",
   SUBMISSION_DELETED: "SUBMISSION_DELETED",
   DEVICE_PRODUCTION_COUNT: "DEVICE_PRODUCTION_COUNT",
+  PMB_DEFECT_RECALCULATED: "PMB_DEFECT_RECALCULATED",
+  PMB_DUPLICATE_ARCHIVED: "PMB_DUPLICATE_ARCHIVED",
 } as const;
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
@@ -40,6 +42,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   SUBMISSION_STATUS_CHANGED: "Changed status",
   SUBMISSION_DELETED: "Deleted submission",
   DEVICE_PRODUCTION_COUNT: "Device production count",
+  PMB_DEFECT_RECALCULATED: "Recalculated PMB defective qty",
+  PMB_DUPLICATE_ARCHIVED: "Archived duplicate PMB",
 };
 
 export const AUDIT_ACTION_CATEGORIES = {
@@ -64,6 +68,8 @@ export const AUDIT_ACTION_CATEGORIES = {
     "SUBMISSION_UPDATED",
     "SUBMISSION_STATUS_CHANGED",
     "SUBMISSION_DELETED",
+    "PMB_DEFECT_RECALCULATED",
+    "PMB_DUPLICATE_ARCHIVED",
   ],
   Devices: ["DEVICE_PRODUCTION_COUNT"],
 } as const;

@@ -4,24 +4,41 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { toast } from "sonner";
 import { getProductionDayKey } from "@mes/shared";
 import { SubmissionStatus } from "@prisma/client";
 import { findSameProductionDaySubmissionAction } from "@/lib/actions/assembly-packet.actions";
+import { submitDefectReportAction } from "@/lib/actions/defect-report.actions";
 import {
   createSubmissionAction,
   updateSubmissionAction,
 } from "@/lib/actions/submission.actions";
+import { formatLineLabel, slotMoveConfirmation } from "@/lib/assembly/shared-records";
+import {
+  clearPendingDefectEvent,
+  defectLossDraftStorageKey,
+  formatReportedAt,
+  writePendingDefectEvent,
+  type PendingDefectEvent,
+} from "@/components/forms/defect-loss-report/pending-defect-event";
 import { markFormSubmittedInSession } from "@/lib/utils/form-draft-keys";
 import { notifyAssemblyPacketRefresh } from "@/lib/utils/assembly-packet-refresh";
 import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import type { FormFieldRef } from "@/lib/utils/dedicated-form-helpers";
 import {
-  optionalNumberNonNegative as optionalNumber,
-  type FormFieldRef,
-} from "@/lib/utils/dedicated-form-helpers";
+  defectLossReportSchema,
+  parsePastedDefectRows,
+  type DefectLossReportFormValues,
+  type DefectRowValues,
+} from "@/components/forms/defect-loss-report/defect-loss-report-schema";
+import {
+  WHOLE_QUANTITY_MESSAGE,
+  readLiveQuantity,
+  sumLiveQuantities,
+} from "@/lib/quantities/whole-quantity";
 import {
   DEFECT_LOSS_REPORT_FORM_NAME,
+  DLR_V2_FIELD_LABELS,
   FG_ROWS,
   HEADER_FIELD_LABELS,
   IP_PARTS_DEFECT_CODES,
@@ -31,46 +48,29 @@ import {
   ipFieldLabel,
 } from "@/lib/constants/defect-loss-report";
 
-const defectRowSchema = z.object({
-  defectCodeName: z.string().optional(),
-  processName: z.string().optional(),
-  operatorInspector: z.string().optional(),
-  defectQty: optionalNumber,
-  total: optionalNumber,
-});
+export type { DefectLossReportFormValues, DefectRowValues, FormFieldRef };
 
-const defectLossReportSchema = z.object({
-  controlNo: z.string().optional(),
-  datePrepared: z.string().min(1, "Date Prepared is required"),
-  partName: z.string().min(1, "Part Name is required"),
-  model: z.string().optional(),
-  partNumber: z.string().min(1, "Part Number is required"),
-  lineNo: z.string().min(1, "Line No. is required"),
-  productionDate: z.string().min(1, "Production Date is required"),
-  shift: z.string().min(1, "Shift is required"),
-  fgRows: z.array(defectRowSchema).length(FG_ROWS),
-  ipRows: z.array(defectRowSchema).length(IP_ROWS),
-  fgOverallTotal: optionalNumber,
-  ipOverallTotal: optionalNumber,
-  preparedBy: z.string().optional(),
-  preparedByDate: z.string().optional(),
-  checkedBy: z.string().optional(),
-  checkedByDate: z.string().optional(),
-  reportReceivedBy: z.string().optional(),
-  reportReceivedByDate: z.string().optional(),
-});
+export type DefectEventSubmitted = { status: "created" | "exists"; submissionId: string };
 
-export type DefectLossReportFormValues = z.infer<typeof defectLossReportSchema>;
-export type DefectRowValues = DefectLossReportFormValues["fgRows"][number];
-
-export type { FormFieldRef };
+export type DefectEventProps = {
+  /** DLR v2: the Report Defect click being filled in (create mode only). */
+  eventCapture?: PendingDefectEvent | null;
+  onEventSubmitted?: (result: DefectEventSubmitted) => void;
+  /** Edit mode: stay in place after saving instead of navigating to Records. */
+  onSaved?: () => void;
+};
 
 type UseDefectLossReportProps = {
   formId: string;
   formVersionId: string;
   fields: FormFieldRef[];
   prefillValues?: Record<string, string>;
-} & DedicatedFormEditProps;
+} & DedicatedFormEditProps &
+  DefectEventProps;
+
+export type CapturedDefectInfo = { reportedAt: string; slotLabel: string };
+
+export const ZERO_DEFECT_MESSAGE = "Enter at least one FG or IP defect quantity greater than 0.";
 
 function emptyDefectRow(): DefectRowValues {
   return {
@@ -117,37 +117,58 @@ function buildDefaultValues(): DefectLossReportFormValues {
   };
 }
 
-function draftStorageKey(formId: string) {
-  return `defect-loss-draft-${formId}`;
+const draftStorageKey = defectLossDraftStorageKey;
+
+type SavedDraft = Partial<DefectLossReportFormValues> & { contractNo?: string };
+
+function mergeSavedDraft(
+  defaults: DefectLossReportFormValues,
+  parsed: SavedDraft,
+): DefectLossReportFormValues {
+  return {
+    ...defaults,
+    ...parsed,
+    controlNo: parsed.controlNo ?? parsed.contractNo ?? defaults.controlNo,
+    productionDate: parsed.productionDate || defaults.productionDate,
+    datePrepared: parsed.datePrepared || defaults.datePrepared,
+    fgRows: Array.from({ length: FG_ROWS }, (_, i) => ({
+      ...emptyDefectRow(),
+      ...parsed.fgRows?.[i],
+    })),
+    ipRows: Array.from({ length: IP_ROWS }, (_, i) => ({
+      ...buildDefaultIpRows()[i],
+      ...parsed.ipRows?.[i],
+    })),
+  };
 }
 
-function toNumber(value: number | string | "" | undefined): number {
-  if (value === "" || value === undefined) return 0;
-  const num = Number(value);
-  return Number.isNaN(num) ? 0 : num;
+/** Captured header fields always come from the server capture, never from the draft or prefill. */
+function applyCaptureToValues(
+  values: DefectLossReportFormValues,
+  capture: PendingDefectEvent["capture"],
+): DefectLossReportFormValues {
+  return {
+    ...values,
+    productionDate: capture.productionDayKey,
+    shift: capture.shift,
+    lineNo: formatLineLabel(capture.lineKey),
+  };
 }
 
-function rowEffectiveTotal(row: DefectRowValues): number {
-  if (row.total !== "" && row.total !== undefined) return toNumber(row.total);
-  return toNumber(row.defectQty);
-}
-
+/**
+ * Same rule as the server (`recalculateDefectTotals`): Total is always the Defect Qty.
+ * Blank while the Defect Qty is blank or not a whole number.
+ */
 function calcRowsWithTotals(rows: DefectRowValues[]): DefectRowValues[] {
   return rows.map((row) => {
-    const defectQty = row.defectQty;
-    const hasDefect = defectQty !== "" && defectQty !== undefined;
-    const total =
-      row.total !== "" && row.total !== undefined
-        ? row.total
-        : hasDefect
-          ? defectQty
-          : "";
-    return { ...row, total };
+    const qty = readLiveQuantity(row.defectQty);
+    return { ...row, total: typeof qty === "number" ? qty : "" };
   });
 }
 
-function sumRowTotals(rows: DefectRowValues[]): number {
-  return rows.reduce((sum, row) => sum + rowEffectiveTotal(row), 0);
+/** Overall Total: blank while any Defect Qty in the table is not a whole number. */
+function sumRowTotals(rows: DefectRowValues[]): number | "" {
+  return sumLiveQuantities(rows.map((row) => row.defectQty));
 }
 
 type RowKey = "fgRows" | "ipRows";
@@ -263,11 +284,39 @@ export function useDefectLossReport({
   initialValuesByLabel,
   backHref,
   statusOverride,
+  expectedUpdatedAt,
+  eventCapture = null,
+  onEventSubmitted,
+  onSaved,
 }: UseDefectLossReportProps) {
   const router = useRouter();
   const isEditMode = mode === "edit";
   const isViewMode = mode === "view";
   const isHydratedMode = isEditMode || isViewMode;
+  const isEventMode = !isHydratedMode && Boolean(eventCapture);
+  const eventSubmittedRef = useRef(false);
+  const capturedInfo = useMemo<CapturedDefectInfo | null>(() => {
+    if (isEventMode && eventCapture) {
+      return {
+        reportedAt: formatReportedAt(eventCapture.capture.reportedAt),
+        slotLabel: eventCapture.capture.slotLabel,
+      };
+    }
+    const reportedAt = isHydratedMode
+      ? initialValuesByLabel?.[DLR_V2_FIELD_LABELS.reportedAt]
+      : undefined;
+    if (!reportedAt) return null;
+    return {
+      reportedAt: formatReportedAt(reportedAt),
+      slotLabel: initialValuesByLabel?.[DLR_V2_FIELD_LABELS.pmbSlot] ?? "",
+    };
+  }, [isEventMode, eventCapture, isHydratedMode, initialValuesByLabel]);
+  const capturedLocked = capturedInfo !== null;
+  const [destinationSlot, setDestinationSlot] = useState(
+    () => initialValuesByLabel?.[DLR_V2_FIELD_LABELS.pmbSlot] ?? "",
+  );
+  const [slotMoveOpen, setSlotMoveOpen] = useState(false);
+  const slotMoveConfirmedRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
@@ -291,12 +340,19 @@ export function useDefectLossReport({
     if (isHydratedMode) {
       return hydrateDefectLossReportValues(initialValuesByLabel ?? {});
     }
-    const defaults = buildDefaultValues();
+    let defaults = buildDefaultValues();
+    if (isEventMode && eventCapture) {
+      defaults = { ...defaults, datePrepared: eventCapture.capture.productionDayKey };
+    }
     if (prefillValues && Object.keys(prefillValues).length > 0) {
-      return applyPrefillToDefaults(defaults, prefillValues);
+      defaults = applyPrefillToDefaults(defaults, prefillValues);
+    }
+    if (isEventMode && eventCapture) {
+      const draft = (eventCapture.values ?? {}) as SavedDraft;
+      return applyCaptureToValues(mergeSavedDraft(defaults, draft), eventCapture.capture);
     }
     return defaults;
-  }, [isHydratedMode, initialValuesByLabel, prefillValues]);
+  }, [isHydratedMode, initialValuesByLabel, prefillValues, isEventMode, eventCapture]);
 
   const form = useForm<DefectLossReportFormValues>({
     resolver: zodResolver(defectLossReportSchema) as Resolver<DefectLossReportFormValues>,
@@ -323,7 +379,7 @@ export function useDefectLossReport({
     computedFgRows.forEach((row, index) => {
       const current = form.getValues(`fgRows.${index}.total`);
       if (current !== row.total) {
-        form.setValue(`fgRows.${index}.total`, row.total, { shouldDirty: true });
+        form.setValue(`fgRows.${index}.total`, row.total, { shouldDirty: false });
       }
     });
   }, [computedFgRows, form]);
@@ -332,7 +388,7 @@ export function useDefectLossReport({
     computedIpRows.forEach((row, index) => {
       const current = form.getValues(`ipRows.${index}.total`);
       if (current !== row.total) {
-        form.setValue(`ipRows.${index}.total`, row.total, { shouldDirty: true });
+        form.setValue(`ipRows.${index}.total`, row.total, { shouldDirty: false });
       }
     });
   }, [computedIpRows, form]);
@@ -341,10 +397,10 @@ export function useDefectLossReport({
     const currentFg = form.getValues("fgOverallTotal");
     const currentIp = form.getValues("ipOverallTotal");
     if (currentFg !== fgOverallTotal) {
-      form.setValue("fgOverallTotal", fgOverallTotal || "", { shouldDirty: true });
+      form.setValue("fgOverallTotal", fgOverallTotal || "", { shouldDirty: false });
     }
     if (currentIp !== ipOverallTotal) {
-      form.setValue("ipOverallTotal", ipOverallTotal || "", { shouldDirty: true });
+      form.setValue("ipOverallTotal", ipOverallTotal || "", { shouldDirty: false });
     }
   }, [fgOverallTotal, ipOverallTotal, form]);
 
@@ -377,13 +433,13 @@ export function useDefectLossReport({
           value: serializeOptionalString(values.controlNo),
         },
         { fieldId: getFieldId(HEADER_FIELD_LABELS.datePrepared), value: values.datePrepared },
-        { fieldId: getFieldId(HEADER_FIELD_LABELS.partName), value: values.partName },
+        { fieldId: getFieldId(HEADER_FIELD_LABELS.partName), value: values.partName ?? "" },
         {
           fieldId: getFieldId(HEADER_FIELD_LABELS.model),
           value: serializeOptionalString(values.model),
         },
-        { fieldId: getFieldId(HEADER_FIELD_LABELS.partNumber), value: values.partNumber },
-        { fieldId: getFieldId(HEADER_FIELD_LABELS.lineNo), value: values.lineNo },
+        { fieldId: getFieldId(HEADER_FIELD_LABELS.partNumber), value: values.partNumber ?? "" },
+        { fieldId: getFieldId(HEADER_FIELD_LABELS.lineNo), value: values.lineNo ?? "" },
         {
           fieldId: getFieldId(HEADER_FIELD_LABELS.productionDate),
           value: values.productionDate,
@@ -469,7 +525,21 @@ export function useDefectLossReport({
     [fieldIdByLabel],
   );
 
+  const persistEventDraft = useCallback((): boolean => {
+    if (!eventCapture || eventSubmittedRef.current) return true;
+    return writePendingDefectEvent(formId, {
+      capture: eventCapture.capture,
+      captureToken: eventCapture.captureToken,
+      values: form.getValues(),
+    });
+  }, [eventCapture, form, formId]);
+
   const handleSaveDraft = useCallback(() => {
+    if (isEventMode) {
+      if (persistEventDraft()) toast.success("Draft saved locally");
+      else toast.error("Failed to save draft");
+      return;
+    }
     const values = form.getValues();
     try {
       localStorage.setItem(draftStorageKey(formId), JSON.stringify(values));
@@ -477,7 +547,53 @@ export function useDefectLossReport({
     } catch {
       toast.error("Failed to save draft");
     }
-  }, [form, formId]);
+  }, [form, formId, isEventMode, persistEventDraft]);
+
+  const submitEvent = useCallback(
+    async (values: DefectLossReportFormValues) => {
+      if (!eventCapture) return;
+      const defectTotal = sumLiveQuantities([
+        sumRowTotals(values.fgRows),
+        sumRowTotals(values.ipRows),
+      ]);
+      if (defectTotal === "" || defectTotal <= 0) {
+        toast.error(ZERO_DEFECT_MESSAGE);
+        return;
+      }
+
+      const labelById = new Map(fields.map((field) => [field.id, field.label]));
+      const valuesByLabel: Record<string, string> = {};
+      for (const entry of mapToSubmissionValues(values)) {
+        const label = labelById.get(entry.fieldId);
+        if (!label) continue;
+        valuesByLabel[label] =
+          entry.value === null || entry.value === undefined ? "" : String(entry.value);
+      }
+
+      persistEventDraft();
+      const result = await submitDefectReportAction({
+        capture: eventCapture.capture,
+        captureToken: eventCapture.captureToken,
+        valuesByLabel,
+      });
+      if (!result.success) {
+        toast.error(result.error ?? "Submission failed");
+        return;
+      }
+
+      eventSubmittedRef.current = true;
+      clearPendingDefectEvent(formId);
+      markFormSubmittedInSession(formId);
+      notifyAssemblyPacketRefresh();
+      toast.success(
+        result.data.status === "exists"
+          ? "Already submitted. This defect report was saved earlier."
+          : `${DEFECT_LOSS_REPORT_FORM_NAME} submitted`,
+      );
+      onEventSubmitted?.({ status: result.data.status, submissionId: result.data.submissionId });
+    },
+    [eventCapture, fields, formId, mapToSubmissionValues, onEventSubmitted, persistEventDraft],
+  );
 
   const createSubmission = useCallback(
     async (values: DefectLossReportFormValues) => {
@@ -505,6 +621,15 @@ export function useDefectLossReport({
 
   const handleSubmit = form.handleSubmit(async (values) => {
     if (isViewMode) return;
+    const originalSlot = capturedInfo?.slotLabel ?? "";
+    const slotMove =
+      isEditMode && capturedInfo !== null && destinationSlot.trim() !== originalSlot;
+    if (slotMove && !slotMoveConfirmedRef.current) {
+      setSlotMoveOpen(true);
+      return;
+    }
+    const applySlotMove = slotMoveConfirmedRef.current;
+    slotMoveConfirmedRef.current = false;
     setIsSubmitting(true);
     try {
       const submissionValues = mapToSubmissionValues(values);
@@ -520,7 +645,10 @@ export function useDefectLossReport({
           SubmissionStatus.PENDING;
         const result = await updateSubmissionAction(submissionId, formId, {
           status,
+          ...(initialStatus ? { baseStatus: initialStatus as SubmissionStatus } : {}),
           values: submissionValues,
+          ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+          ...(applySlotMove ? { destinationSlot: destinationSlot.trim() } : {}),
         });
 
         if (!result.success) {
@@ -529,7 +657,16 @@ export function useDefectLossReport({
         }
 
         toast.success("Record updated");
-        router.push(backHref ?? `/records/${submissionId}`);
+        if (onSaved) {
+          onSaved();
+        } else {
+          router.push(backHref ?? `/records/${submissionId}`);
+        }
+        return;
+      }
+
+      if (isEventMode) {
+        await submitEvent(values);
         return;
       }
 
@@ -585,7 +722,7 @@ export function useDefectLossReport({
   }, [form]);
 
   useEffect(() => {
-    if (isHydratedMode) return;
+    if (isHydratedMode || isEventMode) return;
     if (prefillMounted.current) return;
     prefillMounted.current = true;
 
@@ -594,24 +731,7 @@ export function useDefectLossReport({
     try {
       const saved = localStorage.getItem(draftStorageKey(formId));
       if (saved) {
-        const parsed = JSON.parse(saved) as Partial<DefectLossReportFormValues> & {
-          contractNo?: string;
-        };
-        form.reset({
-          ...defaults,
-          ...parsed,
-          controlNo: parsed.controlNo ?? parsed.contractNo ?? defaults.controlNo,
-          productionDate: parsed.productionDate || defaults.productionDate,
-          datePrepared: parsed.datePrepared || defaults.datePrepared,
-          fgRows: Array.from({ length: FG_ROWS }, (_, i) => ({
-            ...emptyDefectRow(),
-            ...parsed.fgRows?.[i],
-          })),
-          ipRows: Array.from({ length: IP_ROWS }, (_, i) => ({
-            ...buildDefaultIpRows()[i],
-            ...parsed.ipRows?.[i],
-          })),
-        });
+        form.reset(mergeSavedDraft(defaults, JSON.parse(saved) as SavedDraft));
         return;
       }
     } catch {
@@ -622,7 +742,7 @@ export function useDefectLossReport({
       form.reset(applyPrefillToDefaults(defaults, prefillValues));
       setPrefillApplied(true);
     }
-  }, [form, formId, prefillValues, isHydratedMode]);
+  }, [form, formId, prefillValues, isHydratedMode, isEventMode]);
 
   // Auto-save draft so switching tabs/pages does not lose work.
   useEffect(() => {
@@ -631,6 +751,10 @@ export function useDefectLossReport({
     const subscription = form.watch(() => {
       if (timeout) clearTimeout(timeout);
       timeout = setTimeout(() => {
+        if (isEventMode) {
+          persistEventDraft();
+          return;
+        }
         try {
           localStorage.setItem(draftStorageKey(formId), JSON.stringify(form.getValues()));
         } catch {
@@ -643,46 +767,56 @@ export function useDefectLossReport({
       subscription.unsubscribe();
       if (timeout) clearTimeout(timeout);
     };
-  }, [form, formId, isHydratedMode]);
+  }, [form, formId, isHydratedMode, isEventMode, persistEventDraft]);
 
   const handlePasteIpRowsFromClipboard = useCallback(async () => {
     try {
       const text = await navigator.clipboard.readText();
-      const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
-      if (lines.length === 0) {
+      const { rows, rejectedQtyRows } = parsePastedDefectRows(text, IP_ROWS);
+      if (rows.length === 0) {
         toast.error("Clipboard is empty");
         return;
       }
 
-      lines.slice(0, IP_ROWS).forEach((line, index) => {
-        const cols = line.split("\t").map((c) => c.trim());
-        const [defectCodeName, processName, operatorInspector, defectQty] = cols;
-        if (defectCodeName) {
-          form.setValue(`ipRows.${index}.defectCodeName`, defectCodeName, {
+      rows.forEach((row, index) => {
+        if (row.defectCodeName) {
+          form.setValue(`ipRows.${index}.defectCodeName`, row.defectCodeName, {
             shouldDirty: true,
           });
         }
-        if (processName) {
-          form.setValue(`ipRows.${index}.processName`, processName, { shouldDirty: true });
+        if (row.processName) {
+          form.setValue(`ipRows.${index}.processName`, row.processName, { shouldDirty: true });
         }
-        if (operatorInspector) {
-          form.setValue(`ipRows.${index}.operatorInspector`, operatorInspector, {
+        if (row.operatorInspector) {
+          form.setValue(`ipRows.${index}.operatorInspector`, row.operatorInspector, {
             shouldDirty: true,
           });
         }
-        if (defectQty) {
-          const qty = Number(defectQty);
-          if (!Number.isNaN(qty)) {
-            form.setValue(`ipRows.${index}.defectQty`, qty, { shouldDirty: true });
-          }
+        if (row.defectQty !== undefined) {
+          form.setValue(`ipRows.${index}.defectQty`, row.defectQty, { shouldDirty: true });
         }
       });
 
-      toast.success(`Pasted ${Math.min(lines.length, IP_ROWS)} row(s) into In-Process Parts`);
+      toast.success(`Pasted ${rows.length} row(s) into In-Process Parts`);
+      if (rejectedQtyRows.length > 0) {
+        toast.warning(
+          `Defect Qty not pasted for row(s) ${rejectedQtyRows.join(", ")}: ${WHOLE_QUANTITY_MESSAGE.toLowerCase()}.`,
+        );
+      }
     } catch {
       toast.error("Could not paste from clipboard");
     }
   }, [form]);
+
+  const slotMoveMessage = capturedInfo
+    ? slotMoveConfirmation(capturedInfo.slotLabel, destinationSlot.trim()).message
+    : "";
+
+  const confirmSlotMove = useCallback(() => {
+    slotMoveConfirmedRef.current = true;
+    setSlotMoveOpen(false);
+    void handleSubmit();
+  }, [handleSubmit]);
 
   return {
     form,
@@ -694,6 +828,15 @@ export function useDefectLossReport({
     isSuccess,
     isEditMode,
     isViewMode,
+    isEventMode,
+    capturedLocked,
+    capturedInfo,
+    destinationSlot,
+    setDestinationSlot,
+    slotMoveOpen,
+    setSlotMoveOpen,
+    slotMoveMessage,
+    confirmSlotMove,
     prefillApplied,
     handleSubmit,
     handleSaveDraft,

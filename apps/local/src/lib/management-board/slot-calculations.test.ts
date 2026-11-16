@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  calcProductionDaySlotsClean,
   calcShiftSlotsClean,
+  calcShiftSlotsForDisplay,
   sumGrandTotals,
   toSlotNumber,
 } from "./slot-calculations";
@@ -56,6 +58,92 @@ describe("slot-calculations", () => {
     assert.equal(totals.totalActualQty, 50);
     assert.equal(totals.totalDefectiveQty, 3);
     assert.equal(totals.totalDifference, -100);
+  });
+
+  it("continues Plan Sum and Actual Sum from Shift 1 into Shift 2", () => {
+    // 12 Shift 1 slots at 45 → Plan Sum 540 at end of Shift 1; first Shift 2 slot is 585.
+    const shift1 = Array.from({ length: 12 }, () => ({
+      planQty: 45 as number | "",
+      actualQty: "" as number | "",
+    }));
+    shift1[0] = { planQty: 45, actualQty: 40 };
+    shift1[1] = { planQty: 45, actualQty: 42 };
+    const shift2 = [
+      { planQty: 45 as number | "", actualQty: 38 as number | "" },
+      { planQty: 45 as number | "", actualQty: "" as number | "" },
+    ];
+
+    const day = calcProductionDaySlotsClean(shift1, shift2);
+
+    assert.equal(day.shift1[0]!.planSum, 45);
+    assert.equal(day.shift1[0]!.actualSum, 40);
+    assert.equal(day.shift1.at(-1)!.planSum, 540);
+    assert.equal(day.shift1.at(-1)!.actualSum, "");
+    assert.equal(day.shift1[1]!.actualSum, 82);
+
+    assert.equal(day.shift2[0]!.planSum, 585);
+    assert.equal(day.shift2[0]!.actualSum, 120);
+    assert.equal(day.shift2[0]!.difference, 38 - 45);
+    assert.equal(day.shift2[0]!.differenceSum, 120 - 585);
+    assert.equal(day.shift2[1]!.planSum, 630);
+    assert.equal(day.shift2[1]!.actualSum, "");
+  });
+
+  it("display calculation blanks values derived from an invalid Plan Qty", () => {
+    for (const invalid of ["1.5", "abc", "+1", "5-", "1e3"]) {
+      const rows = calcShiftSlotsForDisplay([
+        { planQty: 40, actualQty: 38 },
+        { planQty: invalid, actualQty: 10 },
+        { planQty: 20, actualQty: 18 },
+      ]);
+
+      assert.equal(rows[0]!.difference, -2, invalid);
+      assert.equal(rows[0]!.planSum, 40, invalid);
+      assert.equal(rows[0]!.differenceSum, -2, invalid);
+
+      assert.equal(rows[1]!.planQty, invalid, "the typed text is kept");
+      assert.equal(rows[1]!.difference, "", invalid);
+      assert.equal(rows[1]!.planSum, "", invalid);
+      assert.equal(rows[1]!.differenceSum, "", invalid);
+      assert.equal(rows[1]!.actualSum, 48, invalid);
+
+      assert.equal(rows[2]!.difference, -2, invalid);
+      assert.equal(rows[2]!.planSum, "", invalid);
+      assert.equal(rows[2]!.differenceSum, "", invalid);
+      assert.equal(rows[2]!.actualSum, 66, invalid);
+    }
+  });
+
+  it("display calculation matches calcShiftSlotsClean when every quantity is valid", () => {
+    const input = [
+      { planQty: "007", actualQty: 5 },
+      { planQty: "", actualQty: 3 },
+      { planQty: 50, actualQty: "" },
+      { planQty: "", actualQty: "" },
+    ];
+    assert.deepEqual(calcShiftSlotsForDisplay(input), calcShiftSlotsClean(input));
+  });
+
+  it("grand totals blank only the totals that depend on an invalid quantity", () => {
+    const planInvalid = sumGrandTotals(
+      [{ planQty: "1.5", actualQty: 40, defectiveQty: 2 }],
+      [{ planQty: 50, actualQty: 10, defectiveQty: 1 }],
+    );
+    assert.equal(planInvalid.totalPlanQty, "");
+    assert.equal(planInvalid.totalPlanSum, "");
+    assert.equal(planInvalid.totalDifference, "");
+    assert.equal(planInvalid.totalDifferenceSum, "");
+    assert.equal(planInvalid.totalActualQty, 50);
+    assert.equal(planInvalid.totalActualSum, 50);
+    assert.equal(planInvalid.totalDefectiveQty, 3);
+
+    const defectiveInvalid = sumGrandTotals(
+      [{ planQty: 100, actualQty: 40, defectiveQty: "abc" }],
+      [{ planQty: 50, actualQty: 10, defectiveQty: 1 }],
+    );
+    assert.equal(defectiveInvalid.totalDefectiveQty, "");
+    assert.equal(defectiveInvalid.totalPlanQty, 150);
+    assert.equal(defectiveInvalid.totalDifference, -100);
   });
 });
 

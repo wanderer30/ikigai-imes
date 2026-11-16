@@ -54,6 +54,19 @@ export async function register() {
       );
     }
 
+    // Complementary mDNS/Prisma cleanup on SIGTERM/SIGINT only — does not call
+    // process.exit or set NEXT_MANUAL_SIG_HANDLE (preserves Next HTTP drain).
+    try {
+      const { installDefaultComplementaryShutdownHandlers } = await import(
+        "@/lib/process-shutdown"
+      );
+      await installDefaultComplementaryShutdownHandlers();
+    } catch (error) {
+      log.warn("Complementary shutdown handlers failed to install", {
+        err: error instanceof Error ? error : { message: String(error) },
+      });
+    }
+
     if (process.env.NODE_ENV === "production") {
       const { verifyLicenseOrExit } = await import("@/lib/license");
       verifyLicenseOrExit();

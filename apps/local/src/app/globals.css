@@ -217,6 +217,27 @@
   border-color: rgba(148, 163, 184, 0.15);
 }
 
+/* —— Assembly dashboard board (dashboard routes and their popups only) —— */
+.assembly-board {
+  --font-board: Aptos, Calibri, Carlito, "Segoe UI", var(--font-sans), ui-sans-serif, system-ui,
+    sans-serif;
+  font-family: var(--font-board);
+}
+
+/* Unlayered so it wins over the base-layer serif heading rule. */
+.assembly-board :is(h1, h2, h3, h4) {
+  font-family: var(--font-board);
+}
+
+/* View-only paper forms disable their controls via <fieldset disabled>; drop the dropdown affordance too. */
+fieldset:disabled :is(select, input, textarea) {
+  cursor: default;
+}
+
+fieldset:disabled select {
+  appearance: none;
+}
+
 @media print {
   aside,
   header,

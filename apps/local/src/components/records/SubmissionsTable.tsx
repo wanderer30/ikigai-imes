@@ -10,7 +10,8 @@ import {
 } from "@tanstack/react-table";
 import { UserRole } from "@prisma/client";
 import { ClipboardList, Eye, Pencil } from "lucide-react";
-import { canEditSubmission } from "@/lib/submission-access";
+import { recordLineLabel } from "@/lib/assembly/record-line-label";
+import { canDeleteSubmission, canEditSubmission } from "@/lib/submission-access";
 import type { SubmissionListRow } from "@/lib/services/submission.service";
 import { formatRelativeTime, formatSubmissionDate, shortRecordId } from "@/lib/utils/dates";
 import { SubmissionStatusBadge } from "@/components/records/SubmissionStatusBadge";
@@ -72,10 +73,18 @@ export function SubmissionsTable({
         ),
       },
       {
+        id: "line",
+        header: "Line",
+        cell: ({ row }) => recordLineLabel(row.original) ?? "—",
+      },
+      {
         accessorKey: "id",
         header: "Record ID",
         cell: ({ row }) => (
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+          <span
+            className="font-mono text-xs text-slate-500 dark:text-slate-400"
+            title={row.original.id}
+          >
             {shortRecordId(row.original.id)}
           </span>
         ),
@@ -109,10 +118,11 @@ export function SubmissionsTable({
         header: "Actions",
         cell: ({ row }) => {
           const sub = row.original;
+          const role = isAdmin ? UserRole.ADMIN : UserRole.STANDARD_USER;
           const editable = canEditSubmission(
-            { createdBy: sub.createdBy, status: sub.status },
+            { createdBy: sub.createdBy, status: sub.status, formName: sub.formName },
             currentUserId,
-            isAdmin ? UserRole.ADMIN : UserRole.STANDARD_USER,
+            role,
           );
 
           return (
@@ -141,6 +151,10 @@ export function SubmissionsTable({
                 <SubmissionStatusMenu
                   submissionId={sub.id}
                   currentStatus={sub.status}
+                  canDelete={canDeleteSubmission(
+                    { formName: sub.formName, idempotencyKey: sub.idempotencyKey },
+                    role,
+                  )}
                 />
               ) : null}
             </div>

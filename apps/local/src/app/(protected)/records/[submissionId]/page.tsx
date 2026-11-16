@@ -5,7 +5,13 @@ import {
   getSubmissionDetail,
 } from "@/lib/services/submission.service";
 import { canViewSubmission } from "@/lib/submission-access";
-import { isAssemblyDedicatedForm } from "@/lib/types/dedicated-form-edit";
+import type { MetadataResolution } from "@/lib/assembly/pmb-metadata";
+import { formatLineLabel } from "@/lib/assembly/shared-records";
+import { DEFECT_LOSS_REPORT_FORM_NAME } from "@/lib/constants/defect-loss-report";
+import { decorateAssemblyMetadata } from "@/lib/services/defect-loss-report.service";
+import { isAssemblyDedicatedForm, type PcrSourceInfo } from "@/lib/types/dedicated-form-edit";
+import { getPcrRecordSource } from "@/lib/services/assembly-shared-records.service";
+import { PCR_ASSEMBLY_FORM_NAME } from "@/lib/constants/production-control-record-assembly";
 import { createLogger } from "@/lib/logger";
 import { requireAuth } from "@/lib/session";
 import { SubmissionDetailPageClient } from "@/components/records/submission-detail-page-client";
@@ -33,6 +39,8 @@ export default async function SubmissionDetailPage({ params }: PageProps) {
       formName: string;
       fields: { id: string; label: string }[];
       initialValuesByLabel: Record<string, string>;
+      pcrSource: PcrSourceInfo | null;
+      pmbMetadata: MetadataResolution | null;
     } | null = null;
 
     if (isAssemblyDedicatedForm(detail.formName)) {
@@ -46,17 +54,38 @@ export default async function SubmissionDetailPage({ params }: PageProps) {
           label: f.label,
         }));
         const labelByFieldId = new Map(fields.map((f) => [f.id, f.label]));
-        const initialValuesByLabel: Record<string, string> = {};
+        const storedByLabel: Record<string, string> = {};
         for (const row of submission.values) {
           const label = labelByFieldId.get(row.fieldId);
-          if (label) initialValuesByLabel[label] = row.value;
+          if (label) storedByLabel[label] = row.value;
         }
+        const formName = submission.formVersion.form.name;
+        const metadataForm =
+          formName === PCR_ASSEMBLY_FORM_NAME
+            ? "pcr"
+            : formName === DEFECT_LOSS_REPORT_FORM_NAME
+              ? "dlr"
+              : null;
+        const decorated = metadataForm
+          ? await decorateAssemblyMetadata({
+              productionDayKey: submission.productionDayKey,
+              lineKey: submission.productionLineKey,
+              valuesByLabel: storedByLabel,
+              form: metadataForm,
+              lineFallback: formatLineLabel(submission.productionLineKey),
+            })
+          : null;
         paperView = {
           formId: submission.formVersion.formId,
           formVersionId: submission.formVersionId,
-          formName: submission.formVersion.form.name,
+          formName,
           fields,
-          initialValuesByLabel,
+          initialValuesByLabel: decorated?.valuesByLabel ?? storedByLabel,
+          pmbMetadata: decorated?.metadata ?? null,
+          pcrSource:
+            submission.formVersion.form.name === PCR_ASSEMBLY_FORM_NAME
+              ? await getPcrRecordSource(submission, { includeLines: false })
+              : null,
         };
       }
     }

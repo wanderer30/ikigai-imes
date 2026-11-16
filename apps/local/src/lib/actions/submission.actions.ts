@@ -16,7 +16,6 @@ import {
   submissionsToCsv,
   updateSubmission,
   updateSubmissionStatus,
-  updateSubmissionValues,
 } from "@/lib/services/submission.service";
 import { requireAdmin, requireAuth } from "@/lib/session";
 import type {
@@ -46,7 +45,7 @@ export async function createSubmissionAction(input: CreateSubmissionInput) {
   try {
     const session = await requireAuth();
     const formName = await getSubmissionFormName(input.formVersionId);
-    const submission = await createSubmission(input, session.user.id);
+    const submission = await createSubmission(input, session.user.id, session.user.role);
     const actor = getActorFromSession(session);
     await logEvent({
       action: AuditAction.SUBMISSION_CREATED,
@@ -171,43 +170,6 @@ export async function updateSubmissionStatusAction(
   }
 }
 
-export async function updateSubmissionValuesAction(
-  submissionId: string,
-  values: Record<string, string>,
-) {
-  try {
-    const session = await requireAuth();
-    const before = await getSubmissionContext(submissionId);
-    await updateSubmissionValues(
-      submissionId,
-      values,
-      session.user.id,
-      session.user.id,
-      session.user.role,
-    );
-    const actor = getActorFromSession(session);
-    await logEvent({
-      action: AuditAction.SUBMISSION_UPDATED,
-      entityType: "Submission",
-      entityId: submissionId,
-      entityName: before?.formVersion.form.name,
-      ...actor,
-    });
-    revalidatePath("/records");
-    revalidatePath(`/records/${submissionId}`);
-    revalidatePath(`/records/${submissionId}/edit`);
-    revalidatePath("/audit-log");
-    return actionOk();
-  } catch (error) {
-    return actionFailure(error, {
-      module: "submission.actions",
-      operation: "updateSubmissionValues",
-      fallback: "Unable to save the record. Please try again.",
-      context: { submissionId },
-    });
-  }
-}
-
 export async function exportSubmissionsCsvAction(filters: {
   formId?: string;
   search?: string;
@@ -260,16 +222,16 @@ export async function updateSubmissionAction(
     const actor = getActorFromSession(session);
     const formName = before?.formVersion.form.name;
 
-    if (before && input.status !== before.status) {
+    if (submission.status !== submission.previousStatus) {
       await logEvent({
         action: AuditAction.SUBMISSION_STATUS_CHANGED,
         entityType: "Submission",
         entityId: submissionId,
         entityName: formName,
         ...actor,
-        details: { oldStatus: before.status, newStatus: input.status },
+        details: { oldStatus: submission.previousStatus, newStatus: submission.status },
       });
-    } else {
+    } else if (!submission.submissionAuditWritten) {
       await logEvent({
         action: AuditAction.SUBMISSION_UPDATED,
         entityType: "Submission",

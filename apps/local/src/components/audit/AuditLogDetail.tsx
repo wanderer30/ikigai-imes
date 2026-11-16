@@ -61,8 +61,14 @@ export function formatAuditLogDetail(
       return "Form deleted";
     case AuditAction.SUBMISSION_CREATED:
       return "New form submission recorded";
-    case AuditAction.SUBMISSION_UPDATED:
+    case AuditAction.SUBMISSION_UPDATED: {
+      const fromSlot = d.originalSlot;
+      const toSlot = d.destinationSlot;
+      if (typeof fromSlot === "string" && typeof toSlot === "string") {
+        return `Moved defect report from ${fromSlot} to ${toSlot}`;
+      }
       return "Submission values updated";
+    }
     case AuditAction.USER_LOGIN:
       return "User signed in";
     case AuditAction.USER_LOGOUT:

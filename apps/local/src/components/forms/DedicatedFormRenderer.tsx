@@ -10,8 +10,14 @@ import { PMCRForm } from "@/components/forms/parts-manufacturing-control-record/
 import { ManagementBoardForm } from "@/components/forms/management-board/ManagementBoardForm";
 import { DefectLossReportForm } from "@/components/forms/defect-loss-report/DefectLossReportForm";
 import { PCRAssemblyForm } from "@/components/forms/production-control-record-assembly/PCRAssemblyForm";
+import { PcrAssemblyWorkflow } from "@/components/forms/production-control-record-assembly/PcrAssemblyWorkflow";
+import { PcrSourcePanel } from "@/components/forms/production-control-record-assembly/PcrSourcePanel";
 import { ButtonLink } from "@/components/ui/button-link";
-import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import type {
+  AssemblyWorkflowContext,
+  DedicatedFormEditProps,
+  PcrSourceInfo,
+} from "@/lib/types/dedicated-form-edit";
 import type { FormFieldRef } from "@/lib/utils/dedicated-form-helpers";
 
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
@@ -27,6 +33,14 @@ interface DedicatedFormRendererProps extends DedicatedFormEditProps {
   workerNames?: string[];
   nurseNames?: string[];
   pcrShiftPrefill?: PCRAssemblyShiftPrefill | null;
+  /** Assembly page: shared records for the production day. */
+  assemblyContext?: AssemblyWorkflowContext | null;
+  /** Records view/edit of a PCR: stored source line (and reference lines in Edit). */
+  pcrSource?: PcrSourceInfo | null;
+  /** False while this form's department tab is hidden. */
+  panelActive?: boolean;
+  /** Assembly tabs reload PCR shift defect inputs when that tab is shown. */
+  syncShiftDefectsOnActivate?: boolean;
 }
 
 export function DedicatedFormRenderer({
@@ -38,6 +52,10 @@ export function DedicatedFormRenderer({
   workerNames = [],
   nurseNames = [],
   pcrShiftPrefill = null,
+  assemblyContext = null,
+  pcrSource = null,
+  panelActive = true,
+  syncShiftDefectsOnActivate = false,
   mode,
   submissionId,
   initialStatus,
@@ -47,6 +65,10 @@ export function DedicatedFormRenderer({
   expectedUpdatedAt,
   stayOnPageAfterSave,
   lockProductionDate,
+  lockProductionLine,
+  defectsDerived,
+  lineKey,
+  pmbMetadata,
 }: DedicatedFormRendererProps) {
   const editProps: DedicatedFormEditProps = {
     mode,
@@ -58,7 +80,12 @@ export function DedicatedFormRenderer({
     expectedUpdatedAt,
     stayOnPageAfterSave,
     lockProductionDate,
+    lockProductionLine,
+    defectsDerived,
+    lineKey,
+    pmbMetadata,
   };
+  const isCreate = mode === undefined || mode === "create";
 
   switch (formName) {
     case MOLDING_TALLY_SHEET_NAME:
@@ -93,6 +120,20 @@ export function DedicatedFormRenderer({
         />
       );
     case PCR_ASSEMBLY_FORM_NAME:
+      if (assemblyContext && isCreate) {
+        return (
+          <PcrAssemblyWorkflow
+            formId={formId}
+            formVersionId={formVersionId}
+            fields={fields}
+            workerNames={workerNames}
+            nurseNames={nurseNames}
+            context={assemblyContext}
+            active={panelActive}
+            syncShiftDefectsOnActivate={syncShiftDefectsOnActivate}
+          />
+        );
+      }
       return (
         <PCRAssemblyForm
           formId={formId}
@@ -101,6 +142,21 @@ export function DedicatedFormRenderer({
           shiftPrefill={pcrShiftPrefill}
           workerNames={workerNames}
           nurseNames={nurseNames}
+          sourcePanel={
+            pcrSource && !isCreate ? (
+              <PcrSourcePanel source={pcrSource} mode={mode === "edit" ? "edit" : "view"} />
+            ) : undefined
+          }
+          active={panelActive}
+          syncShiftDefectsOnActivate={syncShiftDefectsOnActivate}
+          defectRefreshSource={
+            pcrSource
+              ? {
+                  productionDayKey: pcrSource.productionDayKey,
+                  sourceLineKey: pcrSource.sourceLineKey,
+                }
+              : null
+          }
           {...editProps}
         />
       );

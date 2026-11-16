@@ -1,5 +1,5 @@
 import type { SubmissionDetail as SubmissionDetailType } from "@/lib/services/submission.service";
-import { formatSubmissionDate } from "@/lib/utils/dates";
+import { formatSubmissionDate, shortRecordId } from "@/lib/utils/dates";
 import { SubmissionStatusBadge } from "@/components/records/SubmissionStatusBadge";
 import { Separator } from "@/components/ui/separator";
 
@@ -15,7 +15,9 @@ export function SubmissionDetail({ detail }: SubmissionDetailProps) {
           {detail.formName}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Submission #{detail.id.slice(0, 12)} · Submitted by: {detail.creator.fullName} ·{" "}
+          Submission <span title={detail.id}>#{shortRecordId(detail.id)}</span>
+          {detail.lineLabel ? ` · Line: ${detail.lineLabel}` : ""} · Submitted by:{" "}
+          {detail.creator.fullName} ·{" "}
           {formatSubmissionDate(detail.createdAt)}
         </p>
         <div className="flex items-center gap-2 text-sm">

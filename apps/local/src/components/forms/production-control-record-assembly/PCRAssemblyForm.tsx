@@ -1,19 +1,27 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { getCategoryDefectTableAction } from "@/lib/actions/category-defect-report.actions";
+import { pcrCategoryReloadRequest } from "@/lib/assembly/pcr-defect-refresh";
+import {
+  CATEGORY_DEFECTS,
+  earlierCategoryEntries,
+  type CategoryShiftRow,
+} from "@/lib/assembly/category-defect-report";
+import {
+  pcrProductionSummaryFromPrefill,
+  productionDayBoundaryLabels,
+} from "@/lib/assembly/pcr-production-summary";
+import { displayAssemblyMetadata } from "@/lib/assembly/pmb-metadata";
 import {
   ASSEMBLY_PROCESSES,
   DEFECT_CATEGORIES,
-  DEFECT_CATEGORY_DEFAULT_RESPONSIBLE,
-  DEFECT_RESPONSIBLE_OPTIONS,
   FOURM_ITEMS,
   FOURM_REMINDER_TEXT,
-  isCustomDefectCategoryLabel,
   PARTS_COUNT,
   PCR_ASSEMBLY_FIELD_LABELS,
   PCR_ASSEMBLY_FORM_NAME,
   SHIFTS,
-  type DefectResponsibleOption,
   type YesNoValue,
 } from "@/lib/constants/production-control-record-assembly";
 import {
@@ -22,18 +30,37 @@ import {
 } from "@/lib/constants/assembly-parts-catalog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { NameSelect } from "@/components/forms/NameSelect";
 import { DateTimeSplitField } from "@/components/forms/DateTimeSplitField";
 import type { DedicatedFormEditProps } from "@/lib/types/dedicated-form-edit";
+import { pcrHeaderActions } from "@/lib/assembly/assembly-forms-ui";
 import {
   usePCRAssembly,
   type FormFieldRef,
+  type PcrWorkflowProps,
 } from "@/components/forms/production-control-record-assembly/usePCRAssembly";
 import { DuplicateSubmissionDialog } from "@/components/forms/DuplicateSubmissionDialog";
 import type { PCRAssemblyShiftPrefill } from "@/lib/services/pcr-assembly-prefill.service";
 import { SectionDivider } from "@/components/forms/shared/SectionDivider";
 import { CheckCircle2, Info, Printer } from "lucide-react";
 import { Controller } from "react-hook-form";
+
+export type PcrRecordActions = {
+  editing: boolean;
+  canEdit: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+};
 
 type PCRAssemblyFormProps = {
   formId: string;
@@ -42,26 +69,71 @@ type PCRAssemblyFormProps = {
   shiftPrefill?: PCRAssemblyShiftPrefill | null;
   workerNames?: string[];
   nurseNames?: string[];
-} & DedicatedFormEditProps;
+  /** Shared PCR: extra buttons in the sticky action bar. */
+  headerActions?: ReactNode;
+  /** Shared PCR: source-line selector and banners (no-print), above the results table. */
+  sourcePanel?: ReactNode | ((state: { draftKeptOverPrefill: boolean }) => ReactNode);
+  /** Disables Submit (create mode) with this explanation. */
+  submitDisabledReason?: string | null;
+  /** Shared PCR: PMB-style header (Edit, then Cancel and Save Changes); read-only until Edit. */
+  recordActions?: PcrRecordActions;
+} & DedicatedFormEditProps &
+  PcrWorkflowProps;
 
 const cellInputClass =
-  "w-full border-none bg-transparent p-0 text-sm outline-none focus:ring-0 dark:bg-transparent dark:text-gray-100";
+  "min-w-0 w-full border-none bg-transparent p-0 text-sm outline-none focus:ring-0 dark:bg-transparent dark:text-gray-100";
 
 const readOnlyClass =
-  "w-full border-none bg-gray-100 p-1 text-sm font-medium text-center text-gray-500 outline-none dark:bg-gray-800 dark:text-gray-400";
+  "min-w-0 w-full border-none bg-gray-100 p-1 text-sm font-medium text-center text-gray-500 outline-none dark:bg-gray-800 dark:text-gray-400";
 
 const multilineClass = cn(
   cellInputClass,
   "w-full resize-none rounded border border-gray-200 p-2 dark:border-gray-700",
 );
 
+/** Wrapping cell text for catalog codes that lack spaces. */
+const wrappingCellInputClass = cn(cellInputClass, "break-all leading-snug");
+
 const borderClass = "border-gray-300 dark:border-gray-600";
 
 const thClass = cn(
-  "border border-gray-300 p-1 text-xs font-semibold text-gray-700 dark:border-gray-600 dark:text-gray-300",
+  "border border-gray-300 p-1 text-xs font-semibold leading-tight text-gray-700 dark:border-gray-600 dark:text-gray-300",
 );
 
-const tdClass = cn("border border-gray-300 p-1 dark:border-gray-600");
+const tdClass = cn("min-w-0 border border-gray-300 p-1 align-top dark:border-gray-600");
+
+/** Fit PCR tables to the content width; wrap at spaces only (no mid-word breaks). */
+const pcrTableClass = "w-full table-fixed border-collapse text-sm";
+const thWrapClass = cn(
+  thClass,
+  "whitespace-normal break-normal [overflow-wrap:normal] [word-break:normal] [hyphens:none]",
+);
+const thQtyClass = cn(thWrapClass, "w-[7%] text-center");
+const tdQtyClass = cn(tdClass, "text-center align-middle tabular-nums");
+const thLabelClass = cn(thWrapClass, "text-left");
+const tdLabelClass = cn(tdClass, "break-words text-xs leading-snug");
+const tdCompactClass = cn(tdClass, "align-middle text-center text-xs font-medium");
+
+/** Production Results: 12–13px type, wrap headers at spaces, predictable column widths. */
+const resultsTableClass = cn(
+  "w-full table-fixed border-collapse text-[13px] leading-snug",
+);
+const resultsThClass = cn(
+  "border border-gray-300 px-1 py-1.5 text-left text-[12px] font-semibold leading-snug text-gray-700",
+  "whitespace-normal break-normal [overflow-wrap:normal] [word-break:normal] [hyphens:none]",
+  "dark:border-gray-600 dark:text-gray-300",
+);
+const resultsTdClass = cn(
+  "min-w-0 border border-gray-300 px-1 py-1 align-top text-[13px] dark:border-gray-600",
+);
+const resultsShiftTdClass = cn(
+  resultsTdClass,
+  "align-middle text-center text-[13px] font-semibold leading-snug",
+);
+const resultsQtyTdClass = cn(resultsTdClass, "align-middle text-center tabular-nums");
+const resultsDatetimeTdClass = cn(resultsTdClass, "align-middle");
+const resultsCellInputClass = cn(cellInputClass, "text-[13px]");
+const resultsReadOnlyClass = cn(readOnlyClass, "text-[13px]");
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
@@ -129,27 +201,20 @@ function NaTextField({
   );
 }
 
-function buildResponsibleGroupMeta(
-  responsible: DefectResponsibleOption[] | undefined,
-): { isStart: boolean; rowSpan: number }[] {
-  const values =
-    responsible ??
-    DEFECT_CATEGORIES.map((category) => DEFECT_CATEGORY_DEFAULT_RESPONSIBLE[category]);
-  const meta: { isStart: boolean; rowSpan: number }[] = [];
-
-  let index = 0;
-  while (index < values.length) {
-    let span = 1;
-    while (index + span < values.length && values[index + span] === values[index]) {
-      span += 1;
-    }
-    for (let offset = 0; offset < span; offset += 1) {
-      meta[index + offset] = { isStart: offset === 0, rowSpan: span };
-    }
-    index += span;
+function categoryGroupSpan(index: number): number {
+  const group = CATEGORY_DEFECTS[index]!.category;
+  let span = 1;
+  while (
+    index + span < CATEGORY_DEFECTS.length &&
+    CATEGORY_DEFECTS[index + span]!.category === group
+  ) {
+    span += 1;
   }
+  return span;
+}
 
-  return meta;
+function storedQuantity(value: number | ""): string {
+  return value === "" ? "—" : String(value);
 }
 
 export function PCRAssemblyForm({
@@ -163,27 +228,45 @@ export function PCRAssemblyForm({
   submissionId,
   initialStatus,
   initialValuesByLabel,
+  pmbMetadata,
   backHref,
   statusOverride,
+  expectedUpdatedAt,
+  headerActions,
+  sourcePanel,
+  submitDisabledReason = null,
+  recordActions,
+  prefillSourceKey,
+  onCreate,
+  onSaved,
+  persistDraft,
+  defectRefreshSource,
+  active = true,
+  syncShiftDefectsOnActivate = false,
 }: PCRAssemblyFormProps) {
   const {
     form,
     dayTotals,
     displayNumber,
-    defectCategoryTotals,
     showConcessionDetails,
     hasShiftPrefill,
+    draftKeptOverPrefill,
+    pmbShiftPrefill,
     isSubmitting,
     isSuccess,
     isEditMode,
     isViewMode,
     handleSubmit,
-    handleSaveDraft,
     resetForAnother,
     duplicateDialogOpen,
     setDuplicateDialogOpen,
     duplicateSubmissionId,
     confirmSubmitAnother,
+    defectRefreshDialog,
+    defectRefreshBusy,
+    requestDefectRefresh,
+    confirmDefectRefresh,
+    dismissDefectRefresh,
   } = usePCRAssembly({
     formId,
     formVersionId,
@@ -193,9 +276,22 @@ export function PCRAssemblyForm({
     submissionId,
     initialStatus,
     initialValuesByLabel,
+    pmbMetadata,
     backHref,
     statusOverride,
+    expectedUpdatedAt,
+    prefillSourceKey,
+    onCreate,
+    onSaved,
+    persistDraft,
+    defectRefreshSource,
+    active,
+    syncShiftDefectsOnActivate,
   });
+  const recordHeader = recordActions ? pcrHeaderActions(recordActions) : null;
+  const fieldsReadOnly = isViewMode || Boolean(recordHeader?.readOnly);
+  const submitBlocked = !isEditMode && !isViewMode && Boolean(submitDisabledReason);
+  const productionDateLocked = isEditMode || (!isViewMode && Boolean(onCreate));
 
   const {
     register,
@@ -204,12 +300,49 @@ export function PCRAssemblyForm({
     watch,
     formState: { errors },
   } = form;
+  const sharedHeader = displayAssemblyMetadata({
+    metadata: pmbMetadata,
+    labels: initialValuesByLabel,
+  });
 
-  const defectCategoryResponsible = watch("defectCategoryResponsible");
-  const responsibleGroupMeta = useMemo(
-    () => buildResponsibleGroupMeta(defectCategoryResponsible),
-    [defectCategoryResponsible],
+  const productionDateValue = watch("productionDate");
+  const storedDefectCategories = watch("defectCategories");
+  const storedDefectLabels = watch("defectCategoryLabels");
+  const earlierEntries = earlierCategoryEntries(
+    DEFECT_CATEGORIES.map((category, index) => ({
+      category,
+      customLabel: storedDefectLabels?.[index],
+      shift1: storedDefectCategories?.[index]?.shift1,
+      shift2: storedDefectCategories?.[index]?.shift2,
+    })),
   );
+  const [categoryRows, setCategoryRows] = useState<CategoryShiftRow[] | null>(null);
+  const sourceLineKey = defectRefreshSource?.sourceLineKey;
+  useEffect(() => {
+    const request = pcrCategoryReloadRequest({
+      active,
+      productionDayKey: String(productionDateValue ?? ""),
+      sourceLineKey,
+    });
+    if (!request) {
+      if (active) setCategoryRows(null);
+      return;
+    }
+    let cancelled = false;
+    void getCategoryDefectTableAction({
+      productionDayKey: request.productionDayKey,
+      lineKey: request.lineKey,
+    }).then((result) => {
+      if (cancelled) return;
+      setCategoryRows(result.success ? result.data.rows : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, productionDateValue, sourceLineKey]);
+
+  const productionSummary = pcrProductionSummaryFromPrefill(pmbShiftPrefill);
+  const dayBoundaries = productionDayBoundaryLabels(String(productionDateValue ?? ""));
 
   if (isSuccess && !isViewMode) {
     return (
@@ -234,7 +367,7 @@ export function PCRAssemblyForm({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      {!isEditMode && !isViewMode ? (
+      {!isEditMode && !isViewMode && !onCreate ? (
         <DuplicateSubmissionDialog
           open={duplicateDialogOpen}
           onOpenChange={setDuplicateDialogOpen}
@@ -243,22 +376,93 @@ export function PCRAssemblyForm({
           onSubmitAnother={confirmSubmitAnother}
         />
       ) : null}
+      <AlertDialog
+        open={defectRefreshDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) dismissDefectRefresh();
+        }}
+      >
+        <AlertDialogContent className="data-[size=default]:max-w-md data-[size=default]:sm:max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {defectRefreshDialog?.canApply
+                ? "Refresh defect totals?"
+                : "Defect totals are not available"}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="whitespace-pre-line text-left">
+              {defectRefreshDialog?.message}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {defectRefreshDialog?.canApply ? (
+              <>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction type="button" onClick={confirmDefectRefresh}>
+                  Refresh defect totals
+                </AlertDialogAction>
+              </>
+            ) : (
+              <AlertDialogCancel>Close</AlertDialogCancel>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="no-print sticky top-0 z-50 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           Production Control Record (Assembly)
         </h1>
-        <div className="flex gap-2">
-          {!isEditMode && !isViewMode ? (
-            <Button type="button" variant="outline" onClick={handleSaveDraft}>
-              Save Draft
+        <div className="flex flex-wrap justify-end gap-2">
+          {headerActions}
+          {recordActions && recordHeader ? (
+            <>
+              {recordHeader.showEdit ? (
+                <Button type="button" onClick={recordActions.onEdit}>
+                  Edit
+                </Button>
+              ) : null}
+              {recordHeader.showCancel ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={recordActions.onCancel}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </Button>
+              ) : null}
+              {recordHeader.showSave ? (
+                <Button
+                  type="submit"
+                  form="pcr-assembly-form"
+                  disabled={isSubmitting || submitBlocked}
+                  title={submitBlocked ? (submitDisabledReason ?? undefined) : undefined}
+                >
+                  {isSubmitting ? "Saving..." : "Save Changes"}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+          {defectRefreshSource && !fieldsReadOnly ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void requestDefectRefresh()}
+              disabled={defectRefreshBusy || isSubmitting}
+            >
+              Refresh defect totals
             </Button>
           ) : null}
           <Button type="button" variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 size-4" />
             Print
           </Button>
-          {!isViewMode ? (
-            <Button type="submit" form="pcr-assembly-form" disabled={isSubmitting}>
+          {!recordActions && !isViewMode ? (
+            <Button
+              type="submit"
+              form="pcr-assembly-form"
+              disabled={isSubmitting || submitBlocked}
+              title={submitBlocked ? (submitDisabledReason ?? undefined) : undefined}
+            >
               {isSubmitting
                 ? isEditMode
                   ? "Saving..."
@@ -276,12 +480,12 @@ export function PCRAssemblyForm({
           id="pcr-assembly-form"
           onSubmit={handleSubmit}
           className={cn(
-            "pcr-assembly-print mx-auto max-w-[1200px] border bg-white shadow-sm print:max-w-none print:border-0 print:shadow-none dark:bg-gray-900",
+            "pcr-assembly-print mx-auto w-full max-w-full border bg-white shadow-sm print:max-w-none print:border-0 print:shadow-none dark:bg-gray-900",
             borderClass,
           )}
         >
           <fieldset
-            disabled={isViewMode}
+            disabled={fieldsReadOnly}
             className="min-w-0 border-0 p-0 disabled:opacity-100"
           >
           <div className="pcr-assembly-page-1">
@@ -299,6 +503,11 @@ export function PCRAssemblyForm({
             </div>
 
             <SectionDivider title="General Info" />
+            {sharedHeader.message ? (
+              <p className="no-print border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                {sharedHeader.message}
+              </p>
+            ) : null}
             <div className={cn("grid grid-cols-2 border-b text-sm", borderClass)}>
               <div className={cn("border-r p-2", borderClass)}>
                 <label className="mb-0.5 block text-xs font-semibold">M.O. No.</label>
@@ -306,8 +515,30 @@ export function PCRAssemblyForm({
               </div>
               <div className="p-2">
                 <label className="mb-0.5 block text-xs font-semibold">Production Date</label>
-                <input type="date" className={cellInputClass} {...register("productionDate")} />
+                <input
+                  type="date"
+                  className={cellInputClass}
+                  readOnly={productionDateLocked}
+                  {...register("productionDate")}
+                />
                 <FieldError message={errors.productionDate?.message} />
+                {productionDateLocked ? (
+                  <p className="no-print mt-0.5 text-[10px] text-slate-500">
+                    {isEditMode
+                      ? "The saved production date can't be changed"
+                      : "Locked to the current production day"}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className={cn("grid grid-cols-2 border-b text-sm", borderClass)}>
+              <div className={cn("border-r p-2", borderClass)}>
+                <p className="mb-0.5 text-xs font-semibold">Process</p>
+                <p className={cn(readOnlyClass, "text-left")}>{sharedHeader.process || "—"}</p>
+              </div>
+              <div className="p-2">
+                <p className="mb-0.5 text-xs font-semibold">Line No.</p>
+                <p className={cn(readOnlyClass, "text-left")}>{sharedHeader.lineNo || "—"}</p>
               </div>
             </div>
 
@@ -319,22 +550,22 @@ export function PCRAssemblyForm({
               </div>
               <div className={cn("col-span-3 border-r p-2", borderClass)}>
                 <label className="mb-0.5 block text-xs font-semibold">Part Name</label>
-                <input className={cellInputClass} {...register("partName")} />
-                <FieldError message={errors.partName?.message} />
+                <input readOnly className={cn(cellInputClass, readOnlyClass, "text-left")} {...register("partName")} />
               </div>
               <div className={cn("col-span-3 border-r p-2", borderClass)}>
                 <label className="mb-0.5 block text-xs font-semibold">Production Plan Qty</label>
                 <input
-                  type="number"
-                  min={0}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
                   className={cellInputClass}
                   {...register("productionPlanQuantity")}
                 />
+                <FieldError message={errors.productionPlanQuantity?.message} />
               </div>
               <div className={cn("col-span-3 p-2", borderClass)}>
-                <label className="mb-0.5 block text-xs font-semibold">Part Number</label>
-                <input className={cellInputClass} {...register("partNumber")} />
-                <FieldError message={errors.partNumber?.message} />
+                <label className="mb-0.5 block text-xs font-semibold">Part No.</label>
+                <input readOnly className={cn(cellInputClass, readOnlyClass, "text-left")} {...register("partNumber")} />
               </div>
               <div className={cn("col-span-12 border-t p-2", borderClass)}>
                 <label className="mb-0.5 block text-xs font-semibold">Production Instruction</label>
@@ -347,61 +578,83 @@ export function PCRAssemblyForm({
             </div>
 
             <SectionDivider title="Production Results" />
+            {typeof sourcePanel === "function" ? sourcePanel({ draftKeptOverPrefill }) : sourcePanel}
             {hasShiftPrefill && (
               <div className="no-print mx-3 mb-2 flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">
                 <Info className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  Completed and defect quantities are prefilled from today&apos;s Production
-                  Management Board.
+                  Good and defect quantities are prefilled from today&apos;s Production
+                  Management Board for the selected line.
                 </span>
               </div>
             )}
             <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
               PRODUCTION RESULTS
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1100px] border-collapse text-sm">
+            <table className={resultsTableClass}>
+                <colgroup>
+                  {/* Shift / qty / break compact; Start+End wide enough for date+time; processes + names usable */}
+                  <col style={{ width: "5.5%" }} />
+                  <col style={{ width: "6.5%" }} />
+                  <col style={{ width: "6%" }} />
+                  <col style={{ width: "11%" }} />
+                  <col style={{ width: "11%" }} />
+                  {ASSEMBLY_PROCESSES.map((name) => (
+                    <col key={name} style={{ width: "7.5%" }} />
+                  ))}
+                  <col style={{ width: "8.5%" }} />
+                  <col style={{ width: "8%" }} />
+                  <col style={{ width: "5%" }} />
+                </colgroup>
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-900">
-                    <th className={cn(thClass, "min-w-[72px]")}>Shift</th>
-                    <th className={thClass}>Completed Quantity</th>
-                    <th className={thClass}>Defect Quantity</th>
-                    <th className={thClass}>Start Time</th>
-                    <th className={thClass}>End Time</th>
+                    <th className={cn(resultsThClass, "text-center")}>Shift</th>
+                    <th className={cn(resultsThClass, "text-center")}>Good Quantity</th>
+                    <th className={cn(resultsThClass, "text-center")}>Defect Quantity</th>
+                    <th className={cn(resultsThClass, "text-center")}>Start Time</th>
+                    <th className={cn(resultsThClass, "text-center")}>End Time</th>
                     {ASSEMBLY_PROCESSES.map((name, i) => (
-                      <th key={name} className={cn(thClass, "min-w-[72px]")}>
-                        Process {i + 1}
-                        <span className="block font-normal text-[10px]">{name}</span>
+                      <th key={name} className={cn(resultsThClass, "text-center")}>
+                        <span className="block">Process {i + 1}</span>
+                        <span className="mt-0.5 block font-normal text-[12px] leading-snug">
+                          {name}
+                        </span>
                       </th>
                     ))}
-                    <th className={thClass}>Prod. Inspector</th>
-                    <th className={thClass}>Line Nurse</th>
-                    <th className={thClass}>Break (min)</th>
+                    <th className={cn(resultsThClass, "text-center")}>Prod. Inspector</th>
+                    <th className={cn(resultsThClass, "text-center")}>Line Nurse</th>
+                    <th className={cn(resultsThClass, "text-center")}>Break (min)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {SHIFTS.map((shiftLabel, shiftIndex) => (
                     <tr key={shiftLabel}>
-                      <td className={cn(tdClass, "text-xs font-medium")}>{shiftLabel}</td>
-                      <td className={tdClass}>
+                      <td className={resultsShiftTdClass}>{shiftLabel}</td>
+                      <td className={resultsQtyTdClass}>
                         <input
-                          type="number"
-                          min={0}
-                          readOnly={hasShiftPrefill}
-                          className={hasShiftPrefill ? readOnlyClass : cn(cellInputClass, "text-center")}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          className={cn(resultsCellInputClass, "text-center")}
                           {...register(`productionShifts.${shiftIndex}.completedQuantity`)}
                         />
-                      </td>
-                      <td className={tdClass}>
-                        <input
-                          type="number"
-                          min={0}
-                          readOnly={hasShiftPrefill}
-                          className={hasShiftPrefill ? readOnlyClass : cn(cellInputClass, "text-center")}
-                          {...register(`productionShifts.${shiftIndex}.defectQuantity`)}
+                        <FieldError
+                          message={errors.productionShifts?.[shiftIndex]?.completedQuantity?.message}
                         />
                       </td>
-                      <td className={tdClass}>
+                      <td className={resultsQtyTdClass}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          className={cn(resultsCellInputClass, "text-center")}
+                          {...register(`productionShifts.${shiftIndex}.defectQuantity`)}
+                        />
+                        <FieldError
+                          message={errors.productionShifts?.[shiftIndex]?.defectQuantity?.message}
+                        />
+                      </td>
+                      <td className={resultsDatetimeTdClass}>
                         <Controller
                           control={control}
                           name={`productionShifts.${shiftIndex}.startTime`}
@@ -409,12 +662,12 @@ export function PCRAssemblyForm({
                             <DateTimeSplitField
                               value={field.value ?? ""}
                               onChange={field.onChange}
-                              className="text-center"
+                              className="items-center text-center"
                             />
                           )}
                         />
                       </td>
-                      <td className={tdClass}>
+                      <td className={resultsDatetimeTdClass}>
                         <Controller
                           control={control}
                           name={`productionShifts.${shiftIndex}.endTime`}
@@ -422,13 +675,13 @@ export function PCRAssemblyForm({
                             <DateTimeSplitField
                               value={field.value ?? ""}
                               onChange={field.onChange}
-                              className="text-center"
+                              className="items-center text-center"
                             />
                           )}
                         />
                       </td>
                       {ASSEMBLY_PROCESSES.map((_, processIndex) => (
-                        <td key={processIndex} className={tdClass}>
+                        <td key={processIndex} className={resultsTdClass}>
                           <Controller
                             control={control}
                             name={`productionShifts.${shiftIndex}.processWorkers.${processIndex}`}
@@ -437,19 +690,19 @@ export function PCRAssemblyForm({
                                 value={field.value ?? ""}
                                 onChange={field.onChange}
                                 options={workerNames}
-                                className="text-center text-xs"
+                                className="min-w-0 text-center text-[13px]"
                               />
                             )}
                           />
                         </td>
                       ))}
-                      <td className={tdClass}>
+                      <td className={resultsTdClass}>
                         <input
-                          className={cn(cellInputClass, "text-center")}
+                          className={cn(resultsCellInputClass, "text-center")}
                           {...register(`productionShifts.${shiftIndex}.productionInspector`)}
                         />
                       </td>
-                      <td className={tdClass}>
+                      <td className={resultsTdClass}>
                         <Controller
                           control={control}
                           name={`productionShifts.${shiftIndex}.lineNurse`}
@@ -458,40 +711,44 @@ export function PCRAssemblyForm({
                               value={field.value ?? ""}
                               onChange={field.onChange}
                               options={nurseNames}
-                              className="text-center text-xs"
+                              className="min-w-0 text-center text-[13px]"
                             />
                           )}
                         />
                       </td>
-                      <td className={tdClass}>
+                      <td className={resultsQtyTdClass}>
                         <input
                           type="number"
                           min={0}
-                          className={cn(cellInputClass, "text-center")}
+                          step="any"
+                          className={cn(resultsCellInputClass, "text-center")}
                           {...register(`productionShifts.${shiftIndex}.breakTimeMinutes`)}
+                        />
+                        <FieldError
+                          message={errors.productionShifts?.[shiftIndex]?.breakTimeMinutes?.message}
                         />
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-gray-100 font-semibold dark:bg-gray-800">
-                    <td className={cn(tdClass, "text-center text-xs")}>Day Summary</td>
-                    <td className={tdClass}>
+                    <td className={resultsShiftTdClass}>Day Summary</td>
+                    <td className={resultsQtyTdClass}>
                       <input
-                        className={readOnlyClass}
+                        className={resultsReadOnlyClass}
                         readOnly
                         tabIndex={-1}
                         value={displayNumber(dayTotals.totalCompleted)}
                       />
                     </td>
-                    <td className={tdClass}>
+                    <td className={resultsQtyTdClass}>
                       <input
-                        className={readOnlyClass}
+                        className={resultsReadOnlyClass}
                         readOnly
                         tabIndex={-1}
                         value={displayNumber(dayTotals.totalDefect)}
                       />
                     </td>
-                    <td className={tdClass}>
+                    <td className={resultsDatetimeTdClass}>
                       <Controller
                         control={control}
                         name="daySummary.startTimeDay"
@@ -499,12 +756,12 @@ export function PCRAssemblyForm({
                           <DateTimeSplitField
                             value={field.value ?? ""}
                             onChange={field.onChange}
-                            className="text-center"
+                            className="items-center text-center"
                           />
                         )}
                       />
                     </td>
-                    <td className={tdClass}>
+                    <td className={resultsDatetimeTdClass}>
                       <Controller
                         control={control}
                         name="daySummary.endTimeDay"
@@ -512,111 +769,157 @@ export function PCRAssemblyForm({
                           <DateTimeSplitField
                             value={field.value ?? ""}
                             onChange={field.onChange}
-                            className="text-center"
+                            className="items-center text-center"
                           />
                         )}
                       />
                     </td>
-                    <td className={tdClass} colSpan={ASSEMBLY_PROCESSES.length + 3} />
+                    <td className={resultsTdClass} colSpan={ASSEMBLY_PROCESSES.length + 3} />
                   </tr>
                 </tbody>
               </table>
-            </div>
+
+            <p className={cn("border-b border-t px-3 py-1 text-xs font-bold", borderClass)}>
+              PRODUCTION SUMMARY
+            </p>
+            <table className={pcrTableClass}>
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-900">
+                  <th className={cn(thWrapClass, "w-1/4")}>Total Good Quantity</th>
+                  <th className={cn(thWrapClass, "w-1/4")}>Total Defect Quantity</th>
+                  <th className={cn(thWrapClass, "w-1/4")}>Start Time (Day)</th>
+                  <th className={cn(thWrapClass, "w-1/4")}>End Time (Day)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className={tdQtyClass}>
+                    <input
+                      className={readOnlyClass}
+                      readOnly
+                      tabIndex={-1}
+                      value={
+                        productionSummary
+                          ? displayNumber(productionSummary.totalCompletedQuantity)
+                          : "—"
+                      }
+                    />
+                  </td>
+                  <td className={tdQtyClass}>
+                    <input
+                      className={readOnlyClass}
+                      readOnly
+                      tabIndex={-1}
+                      value={
+                        productionSummary
+                          ? displayNumber(productionSummary.totalDefectQuantity)
+                          : "—"
+                      }
+                    />
+                  </td>
+                  <td className={cn(tdQtyClass, "break-words text-xs leading-snug")}>
+                    {dayBoundaries?.start ?? "—"}
+                  </td>
+                  <td className={cn(tdQtyClass, "break-words text-xs leading-snug")}>
+                    {dayBoundaries?.end ?? "—"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
 
             <SectionDivider title="In-Process Defects" />
             <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
               QUANTITY OF IN-PROCESS DEFECTS
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-sm">
-                <thead>
-                  <tr className="bg-gray-50 dark:bg-gray-900">
-                    <th className={cn(thClass, "min-w-[72px]")}>Responsible</th>
-                    <th className={cn(thClass, "min-w-[220px]")}>Category</th>
-                    <th className={thClass}>Shift 1</th>
-                    <th className={thClass}>Shift 2</th>
-                    <th className={thClass}>Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {DEFECT_CATEGORIES.map((category, index) => {
-                    const group = responsibleGroupMeta[index] ?? {
-                      isStart: true,
-                      rowSpan: 1,
-                    };
-
-                    return (
-                      <tr key={category}>
-                        {group.isStart ? (
-                          <td
-                            rowSpan={group.rowSpan}
-                            className={cn(tdClass, "align-middle p-1")}
-                          >
-                            <Controller
-                              control={control}
-                              name={`defectCategoryResponsible.${index}`}
-                              render={({ field }) => (
-                                <NameSelect
-                                  value={field.value ?? ""}
-                                  onChange={(value) => {
-                                    const option = value as DefectResponsibleOption;
-                                    for (
-                                      let row = index;
-                                      row < index + group.rowSpan;
-                                      row += 1
-                                    ) {
-                                      setValue(
-                                        `defectCategoryResponsible.${row}`,
-                                        option,
-                                        { shouldDirty: true },
-                                      );
-                                    }
-                                  }}
-                                  options={[...DEFECT_RESPONSIBLE_OPTIONS]}
-                                  className="text-xs font-semibold"
-                                />
-                              )}
-                            />
-                          </td>
-                        ) : null}
-                        <td className={cn(tdClass, "text-xs")}>
-                          {isCustomDefectCategoryLabel(category) ? (
-                            <div className="flex items-center gap-1">
-                              <span className="shrink-0">{category}:</span>
-                              <input
-                                className={cn(cellInputClass, "min-w-0 flex-1")}
-                                placeholder="Label"
-                                {...register(`defectCategoryLabels.${index}`)}
-                              />
-                            </div>
-                          ) : (
-                            category
-                          )}
+            <table className={pcrTableClass}>
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-900">
+                  <th className={cn(thLabelClass, "w-[22%]")}>Category</th>
+                  <th className={cn(thLabelClass, "w-[42%]")}>Sub-Category</th>
+                  <th className={thQtyClass}>Shift 1</th>
+                  <th className={thQtyClass}>Shift 2</th>
+                  <th className={thQtyClass}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CATEGORY_DEFECTS.map((defect, index) => {
+                  const start =
+                    index === 0 || CATEGORY_DEFECTS[index - 1]!.category !== defect.category;
+                  const row = categoryRows?.find((item) => item.key === defect.key);
+                  return (
+                    <tr key={defect.key}>
+                      {start ? (
+                        <td
+                          rowSpan={categoryGroupSpan(index)}
+                          className={cn(tdLabelClass, "align-middle font-semibold")}
+                        >
+                          {defect.category}
                         </td>
-                        {(["shift1", "shift2"] as const).map((shiftKey) => (
-                          <td key={shiftKey} className={tdClass}>
-                            <input
-                              type="number"
-                              min={0}
-                              className={cn(cellInputClass, "text-center")}
-                              {...register(`defectCategories.${index}.${shiftKey}`)}
-                            />
-                          </td>
-                        ))}
-                        <td className={tdClass}>
+                      ) : null}
+                      <td className={tdLabelClass}>{defect.label}</td>
+                      {(["shift1", "shift2", "total"] as const).map((column) => (
+                        <td key={column} className={tdQtyClass}>
                           <input
                             className={readOnlyClass}
                             readOnly
                             tabIndex={-1}
-                            value={displayNumber(defectCategoryTotals[index]?.total ?? 0)}
+                            value={displayNumber(row?.[column] ?? 0)}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {earlierEntries.length > 0 ? (
+              <>
+                <p className={cn("border-b px-3 py-1 text-xs font-bold", borderClass)}>
+                  Earlier category entries
+                </p>
+                <table className={pcrTableClass}>
+                  <thead>
+                    <tr className="bg-gray-50 dark:bg-gray-900">
+                      <th className={cn(thLabelClass, "w-[58%]")}>Category</th>
+                      <th className={thQtyClass}>Shift 1</th>
+                      <th className={thQtyClass}>Shift 2</th>
+                      <th className={thQtyClass}>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {earlierEntries.map((entry) => (
+                      <tr key={entry.category}>
+                        <td className={tdLabelClass}>{entry.category}</td>
+                        <td className={tdQtyClass}>
+                          <input
+                            className={readOnlyClass}
+                            readOnly
+                            tabIndex={-1}
+                            value={storedQuantity(entry.shift1)}
+                          />
+                        </td>
+                        <td className={tdQtyClass}>
+                          <input
+                            className={readOnlyClass}
+                            readOnly
+                            tabIndex={-1}
+                            value={storedQuantity(entry.shift2)}
+                          />
+                        </td>
+                        <td className={tdQtyClass}>
+                          <input
+                            className={readOnlyClass}
+                            readOnly
+                            tabIndex={-1}
+                            value={String(entry.total)}
                           />
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : null}
 
             <SectionDivider title="4M & Concessions" />
             <div className={cn("grid grid-cols-2 border-t", borderClass)}>
@@ -743,63 +1046,80 @@ export function PCRAssemblyForm({
               <p className="text-xs text-gray-500 dark:text-gray-400">Page 2 of 2</p>
             </div>
 
-            <div className="overflow-x-auto">
-              {ASSEMBLY_PARTS_CATALOG.length > 0 && (
-                <p className="mb-2 px-1 text-xs text-gray-500 dark:text-gray-400">
-                  Part name and part number are prefilled from the reference list. Use N/A for
-                  lot and marking fields when not applicable.
-                </p>
-              )}
-              <table className="w-full min-w-[1000px] border-collapse text-sm">
+            {ASSEMBLY_PARTS_CATALOG.length > 0 && (
+              <p className="mb-2 px-1 text-xs text-gray-500 dark:text-gray-400">
+                Part name and part number are prefilled from the reference list. Use N/A for lot
+                and marking fields when not applicable.
+              </p>
+            )}
+            <table className={pcrTableClass}>
+                <colgroup>
+                  <col className="w-[4%]" />
+                  <col className="w-[24%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[5%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[9%]" />
+                </colgroup>
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-900">
-                    <th className={cn(thClass, "w-10")}>No.</th>
-                    <th className={thClass}>Part Name</th>
-                    <th className={thClass}>Part Number</th>
-                    <th className={thClass}>Qty</th>
-                    <th className={thClass}>Loss Qty</th>
-                    <th className={thClass}>Supplier</th>
-                    <th className={thClass}>Start Lot</th>
-                    <th className={thClass}>Middle Lot</th>
-                    <th className={thClass}>End Lot</th>
-                    <th className={cn(thClass, "min-w-[120px]")}>Regarding Marking</th>
+                    <th className={thWrapClass}>No.</th>
+                    <th className={thLabelClass}>Part Name</th>
+                    <th className={thLabelClass}>Part Number</th>
+                    <th className={cn(thWrapClass, "text-center")}>Qty</th>
+                    <th className={cn(thWrapClass, "text-center")}>Loss Qty</th>
+                    <th className={thLabelClass}>Supplier</th>
+                    <th className={thWrapClass}>Start Lot</th>
+                    <th className={thWrapClass}>Middle Lot</th>
+                    <th className={thWrapClass}>End Lot</th>
+                    <th className={thLabelClass}>Regarding Marking</th>
                   </tr>
                 </thead>
                 <tbody>
                   {Array.from({ length: PARTS_COUNT }, (_, index) => (
                     <tr key={index}>
-                      <td className={cn(tdClass, "text-center font-medium")}>{index + 1}</td>
-                      <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
+                      <td className={tdCompactClass}>{index + 1}</td>
+                      <td className={tdLabelClass}>
+                        <textarea
+                          rows={2}
+                          className={cn(wrappingCellInputClass, "min-h-[2.5rem] resize-y")}
                           {...register(`parts.${index}.partName`)}
                         />
                       </td>
-                      <td className={tdClass}>
-                        <input
-                          className={cellInputClass}
+                      <td className={tdLabelClass}>
+                        <textarea
+                          rows={2}
+                          className={cn(wrappingCellInputClass, "min-h-[2.5rem] resize-y")}
                           {...register(`parts.${index}.partNumber`)}
                         />
                       </td>
-                      <td className={tdClass}>
+                      <td className={tdQtyClass}>
                         <input
-                          type="number"
-                          min={0}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
                           className={cn(cellInputClass, "text-center")}
                           {...register(`parts.${index}.quantity`)}
                         />
+                        <FieldError message={errors.parts?.[index]?.quantity?.message} />
                       </td>
-                      <td className={tdClass}>
+                      <td className={tdQtyClass}>
                         <input
-                          type="number"
-                          min={0}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
                           className={cn(cellInputClass, "text-center")}
                           {...register(`parts.${index}.lossQuantity`)}
                         />
+                        <FieldError message={errors.parts?.[index]?.lossQuantity?.message} />
                       </td>
-                      <td className={tdClass}>
+                      <td className={tdLabelClass}>
                         <input
-                          className={cellInputClass}
+                          className={wrappingCellInputClass}
                           {...register(`parts.${index}.supplier`)}
                         />
                       </td>
@@ -879,7 +1199,6 @@ export function PCRAssemblyForm({
                   ))}
                 </tbody>
               </table>
-            </div>
           </div>
           </fieldset>
         </form>

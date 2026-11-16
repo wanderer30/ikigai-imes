@@ -1,10 +1,13 @@
 /**
- * Serialize concurrent production-count writes on the ACTIVE Management Board.
+ * Serialize writes to one Management Board row: Pi production counts, PMB
+ * edits (per-field merge) and DLR defect projections all take this lock
+ * before reading the values they update.
  *
- * MySQL: SELECT … FOR UPDATE (row lock, existing dev/Docker behavior).
- * SQLite: no FOR UPDATE — Prisma $transaction begins DEFERRED, so a SELECT
- * does not take a write lock. A no-op UPDATE upgrades to a reserved lock
- * before Actual is read, so a second writer waits instead of lost-update.
+ * MySQL: SELECT … FOR UPDATE row lock, held until the transaction ends.
+ * SQLite: there is no FOR UPDATE; Prisma already opens interactive
+ * transactions with BEGIN IMMEDIATE, so writers are serialized for the whole
+ * database. The no-op UPDATE keeps the same call shape and also takes the
+ * write lock if a transaction was started some other way.
  */
 
 export type ProductionCountLockClient = {

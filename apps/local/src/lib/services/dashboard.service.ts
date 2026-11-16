@@ -5,10 +5,27 @@ import {
   getProductionDayStart,
   isSubmissionForProductionDay,
 } from "@mes/shared";
+import {
+  normalizeLineKey,
+  selectCanonicalBoardsByLine,
+} from "@/lib/assembly/shared-records";
 import { AuditAction, AUDIT_ACTION_LABELS } from "@/lib/constants/audit-actions";
 import { MANAGEMENT_BOARD_FORM_NAME } from "@/lib/constants/management-board";
 import {
+  DASHBOARD_QUANTITY_EXCLUDED_FORM_NAMES,
+  SHARED_ASSEMBLY_FORM_NAMES,
+} from "@/lib/constants/shared-assembly-forms";
+import {
+  ASSEMBLY_BOARD_VALUE_LABELS,
+  assemblyBoardDayKeys,
+  buildAssemblyBoardLayout,
+  type AssemblyBoardLayout,
+} from "@/lib/dashboard/assembly-board-layout";
+import {
+  addBoardValuesToSeries,
   buildProductionOutputSeries,
+  emptyProductionOutputSeries,
+  isActiveBoardForProductionDay,
   type ProductionOutputPoint,
 } from "@/lib/dashboard/production-output-series";
 import { db } from "@/lib/db";
@@ -44,7 +61,7 @@ export type ProductionCounterItem = {
   lineCode: string | null;
   lastSeenAt: Date | null;
   statusKind: ProductionCounterStatusKind;
-  /** Today's ACTIVE Management Board Actual Qty for the device owner (0 if none). */
+  /** Actual Qty on today's shared ACTIVE Management Board for the device's line (0 if none). */
   actualQty: number;
 };
 
@@ -70,13 +87,17 @@ async function getDailyProductionTotals(
   const submissions = await db.formSubmission.findMany({
     where: {
       createdAt: { gte: fetchFrom },
-      ...(userId ? { createdBy: userId } : {}),
+      ...(userId ? { OR: ownOrSharedAssembly(userId) } : {}),
       NOT: { lifecycleStatus: LifecycleStatus.ARCHIVED },
+      formVersion: { form: { name: { notIn: [...DASHBOARD_QUANTITY_EXCLUDED_FORM_NAMES] } } },
     },
     select: {
+      id: true,
       createdAt: true,
+      updatedAt: true,
       lifecycleStatus: true,
       productionDayKey: true,
+      productionLineKey: true,
       values: {
         select: {
           value: true,
@@ -93,27 +114,19 @@ async function getDailyProductionTotals(
   let actualQty = 0;
   let defectiveQty = 0;
 
+  // Management Board: one shared canonical board per line (assembly defects come only from PMB cells).
+  const canonicalBoardIds = new Set(
+    selectCanonicalBoardsByLine(
+      submissions.filter((s) => s.formVersion.form.name === MANAGEMENT_BOARD_FORM_NAME),
+      productionDayKey,
+    ).map((board) => board.id),
+  );
+
   for (const submission of submissions) {
     const isMgmtBoard =
       submission.formVersion.form.name === MANAGEMENT_BOARD_FORM_NAME;
-    // For Management Board prefer productionDayKey / ACTIVE; skip archived (already filtered).
     if (isMgmtBoard) {
-      if (
-        submission.productionDayKey &&
-        submission.productionDayKey !== productionDayKey
-      ) {
-        continue;
-      }
-      if (
-        !submission.productionDayKey &&
-        !isSubmissionForProductionDay(
-          submission.values,
-          submission.createdAt,
-          productionDayKey,
-        )
-      ) {
-        continue;
-      }
+      if (!canonicalBoardIds.has(submission.id)) continue;
     } else if (
       !isSubmissionForProductionDay(
         submission.values,
@@ -133,29 +146,32 @@ async function getDailyProductionTotals(
   return { plannedQty, actualQty, defectiveQty };
 }
 
-/**
- * Actual Qty for today's ACTIVE Management Board(s) owned by a specific user.
- * Sum of the same `{slot} — Actual Quantity` values as the Plan vs Actual chart.
- */
-async function getOwnerActiveBoardActualQty(ownerUserId: string): Promise<number> {
-  const series = await getProductionOutputSeries(ownerUserId);
-  return series.reduce((sum, point) => sum + point.actualQty, 0);
+/** Own records plus shared Assembly records (PMB, PCR, DLR) regardless of creator. */
+function ownOrSharedAssembly(userId: string) {
+  return [
+    { createdBy: userId },
+    { formVersion: { form: { name: { in: [...SHARED_ASSEMBLY_FORM_NAMES] } } } },
+  ];
 }
 
-async function getTodayActiveManagementBoardRows(userId?: string) {
+/** Today's shared ACTIVE Management Boards, one canonical board per line. */
+async function getTodayCanonicalActiveBoards() {
+  const productionDayKey = getProductionDayKey();
   const fetchFrom = getProductionDayStart();
   fetchFrom.setDate(fetchFrom.getDate() - 1);
 
-  return db.formSubmission.findMany({
+  const rows = await db.formSubmission.findMany({
     where: {
       createdAt: { gte: fetchFrom },
-      ...(userId ? { createdBy: userId } : {}),
       NOT: { lifecycleStatus: LifecycleStatus.ARCHIVED },
       formVersion: { form: { name: MANAGEMENT_BOARD_FORM_NAME } },
     },
     select: {
+      id: true,
       createdAt: true,
+      updatedAt: true,
       productionDayKey: true,
+      productionLineKey: true,
       lifecycleStatus: true,
       values: {
         select: {
@@ -165,18 +181,71 @@ async function getTodayActiveManagementBoardRows(userId?: string) {
       },
     },
   });
+
+  return selectCanonicalBoardsByLine(
+    rows.filter((row) => isActiveBoardForProductionDay(row, productionDayKey)),
+    productionDayKey,
+  );
 }
 
 /**
- * Per-slot Plan Quantity (line) and Actual Quantity (bars) for today's
- * ACTIVE Management Board(s). Same Actual fields as Production Counters.
+ * Per-slot Plan Quantity (line) and Actual Quantity (bars) for today's shared
+ * ACTIVE Management Boards (one per line). Same Actual fields as Production Counters.
  */
-async function getProductionOutputSeries(
-  userId?: string,
-): Promise<ProductionOutputPoint[]> {
+async function getProductionOutputSeries(): Promise<ProductionOutputPoint[]> {
   const productionDayKey = getProductionDayKey();
-  const boards = await getTodayActiveManagementBoardRows(userId);
+  const boards = await getTodayCanonicalActiveBoards();
   return buildProductionOutputSeries(boards, productionDayKey);
+}
+
+/**
+ * Assembly board read model: shared canonical Management Board per line for
+ * each production day of the current week, Monday–Sunday (ACTIVE or ARCHIVED),
+ * so today's boards are always loaded, including on a Sunday.
+ */
+async function getAssemblyBoard(): Promise<AssemblyBoardLayout> {
+  const now = new Date();
+  const weekKeys = assemblyBoardDayKeys(getProductionDayKey(now));
+  const [y, m, d] = weekKeys[0]!.split("-").map(Number);
+  // Legacy rows (no productionDayKey) are matched by Date/createdAt; one day of slack before Monday 06:00 Manila.
+  const legacyFrom = new Date(Date.UTC(y!, m! - 1, d!) - 26 * 60 * 60 * 1000);
+
+  const [rows, devices] = await Promise.all([
+    db.formSubmission.findMany({
+      where: {
+        formVersion: { form: { name: MANAGEMENT_BOARD_FORM_NAME } },
+        OR: [
+          { productionDayKey: { in: weekKeys } },
+          { productionDayKey: null, createdAt: { gte: legacyFrom } },
+        ],
+      },
+      select: {
+        id: true,
+        createdBy: true,
+        createdAt: true,
+        updatedAt: true,
+        productionDayKey: true,
+        productionLineKey: true,
+        lifecycleStatus: true,
+        values: {
+          where: { field: { label: { in: ASSEMBLY_BOARD_VALUE_LABELS } } },
+          select: {
+            value: true,
+            field: { select: { label: true } },
+          },
+        },
+      },
+    }),
+    // Line codes only, the same visibility as the Assembly line list.
+    db.device.findMany({
+      where: { isActive: true, lineCode: { not: null } },
+      select: { lineCode: true },
+    }),
+  ]);
+
+  return buildAssemblyBoardLayout(rows, now, {
+    deviceLineKeys: devices.map((device) => device.lineCode),
+  });
 }
 
 function counterStatusKind(lastSeenAt: Date | null, now: Date): ProductionCounterStatusKind {
@@ -206,13 +275,17 @@ async function getProductionCounters(
     },
   });
 
-  const ownerIds = [...new Set(devices.map((d) => d.ownerUserId))];
-  const actualByOwner = new Map<string, number>();
-  await Promise.all(
-    ownerIds.map(async (id) => {
-      actualByOwner.set(id, await getOwnerActiveBoardActualQty(id));
-    }),
-  );
+  const actualByLine = new Map<string, number>();
+  if (devices.length > 0) {
+    for (const board of await getTodayCanonicalActiveBoards()) {
+      const series = emptyProductionOutputSeries();
+      addBoardValuesToSeries(series, board.values);
+      actualByLine.set(
+        normalizeLineKey(board.productionLineKey) ?? "",
+        series.reduce((sum, point) => sum + point.actualQty, 0),
+      );
+    }
+  }
 
   return devices.map((device) => ({
     id: device.id,
@@ -221,7 +294,7 @@ async function getProductionCounters(
     lineCode: device.lineCode,
     lastSeenAt: device.lastSeenAt,
     statusKind: counterStatusKind(device.lastSeenAt, now),
-    actualQty: actualByOwner.get(device.ownerUserId) ?? 0,
+    actualQty: actualByLine.get(normalizeLineKey(device.lineCode) ?? "") ?? 0,
   }));
 }
 
@@ -306,14 +379,21 @@ async function buildFormActivityFromAudit(
 }
 
 export async function getAdminDashboardStats() {
-  const [dailyTotals, productionCounters, productionOutputSeries, counterActivity, formActivity] =
-    await Promise.all([
-      getDailyProductionTotals(),
-      getProductionCounters(),
-      getProductionOutputSeries(),
-      getCounterActivity(10),
-      buildFormActivityFromAudit(10),
-    ]);
+  const [
+    dailyTotals,
+    productionCounters,
+    productionOutputSeries,
+    counterActivity,
+    formActivity,
+    assemblyBoard,
+  ] = await Promise.all([
+    getDailyProductionTotals(),
+    getProductionCounters(),
+    getProductionOutputSeries(),
+    getCounterActivity(10),
+    buildFormActivityFromAudit(10),
+    getAssemblyBoard(),
+  ]);
 
   return {
     ...dailyTotals,
@@ -321,19 +401,27 @@ export async function getAdminDashboardStats() {
     productionOutputSeries,
     counterActivity,
     formActivity,
+    assemblyBoard,
     lastUpdated: new Date(),
   };
 }
 
 export async function getUserDashboardStats(userId: string) {
-  const [dailyTotals, productionCounters, productionOutputSeries, counterActivity, formActivity] =
-    await Promise.all([
-      getDailyProductionTotals(userId),
-      getProductionCounters(userId),
-      getProductionOutputSeries(userId),
-      getCounterActivity(10, userId),
-      buildFormActivityFromAudit(10, userId),
-    ]);
+  const [
+    dailyTotals,
+    productionCounters,
+    productionOutputSeries,
+    counterActivity,
+    formActivity,
+    assemblyBoard,
+  ] = await Promise.all([
+    getDailyProductionTotals(userId),
+    getProductionCounters(userId),
+    getProductionOutputSeries(),
+    getCounterActivity(10, userId),
+    buildFormActivityFromAudit(10, userId),
+    getAssemblyBoard(),
+  ]);
 
   return {
     ...dailyTotals,
@@ -341,8 +429,14 @@ export async function getUserDashboardStats(userId: string) {
     productionOutputSeries,
     counterActivity,
     formActivity,
+    assemblyBoard,
     lastUpdated: new Date(),
   };
 }
 
 export type DashboardStats = Awaited<ReturnType<typeof getAdminDashboardStats>>;
+
+/** Client-side stats: `assemblyBoard` may be absent in a payload from an older server. */
+export type LiveDashboardStats = Omit<DashboardStats, "assemblyBoard"> & {
+  assemblyBoard: AssemblyBoardLayout | null;
+};
