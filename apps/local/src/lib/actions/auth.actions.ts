@@ -4,10 +4,11 @@ import { signOut } from "@/lib/auth";
 import { getActorFromSession } from "@/lib/audit-helpers";
 import { AuditAction } from "@/lib/constants/audit-actions";
 import { logEvent } from "@/lib/services/audit.service";
-import { requireAuth } from "@/lib/session";
+import { requireAuthAllowPasswordChange } from "@/lib/session";
 
 export async function logLoginAction() {
-  const session = await requireAuth().catch(() => null);
+  // Login audit must work even when the user is forced to change password.
+  const session = await requireAuthAllowPasswordChange().catch(() => null);
   if (!session) return;
   const actor = getActorFromSession(session);
   await logEvent({
@@ -20,7 +21,8 @@ export async function logLoginAction() {
 }
 
 export async function signOutAction() {
-  const session = await requireAuth().catch(() => null);
+  // Allow sign-out while a forced password change is pending.
+  const session = await requireAuthAllowPasswordChange().catch(() => null);
   if (session) {
     const actor = getActorFromSession(session);
     await logEvent({

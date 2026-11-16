@@ -203,7 +203,12 @@ export function getLogDirectory(): string {
 
 let processHandlersInstalled = false;
 
-/** Install once at process start (instrumentation / launcher child). */
+/**
+ * Install once at process start (instrumentation).
+ * Logs uncaught errors only — does NOT register SIGINT/SIGTERM.
+ * Signal cleanup lives in `process-shutdown.ts` so Next.js can keep its
+ * built-in HTTP `server.close()` drain (do not set NEXT_MANUAL_SIG_HANDLE).
+ */
 export function installProcessErrorHandlers(): void {
   if (processHandlersInstalled) return;
   processHandlersInstalled = true;
@@ -217,10 +222,4 @@ export function installProcessErrorHandlers(): void {
       err: reason instanceof Error ? reason : { message: String(reason) },
     });
   });
-
-  const onSignal = (signal: string) => {
-    log.info("Shutting down", { signal });
-  };
-  process.on("SIGTERM", () => onSignal("SIGTERM"));
-  process.on("SIGINT", () => onSignal("SIGINT"));
 }

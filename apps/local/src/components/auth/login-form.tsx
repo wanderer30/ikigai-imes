@@ -63,17 +63,30 @@ export function LoginForm() {
     // until the cookie is confirmed readable, then do a full browser
     // navigation (not router.push) so the dashboard request definitely
     // carries it.
-    await waitForSession();
+    const session = await waitForSession();
+    if (
+      session?.user?.mustChangePassword ||
+      session?.user?.passwordGateError
+    ) {
+      window.location.href = "/change-password";
+      return;
+    }
     window.location.href = callbackUrl;
   }
 
-  async function waitForSession() {
+  async function waitForSession(): Promise<{
+    user?: {
+      mustChangePassword?: boolean;
+      passwordGateError?: boolean;
+    };
+  } | null> {
     for (let attempt = 0; attempt < 10; attempt++) {
       const res = await fetch("/api/auth/session", { cache: "no-store" });
       const session = await res.json().catch(() => null);
-      if (session?.user) return;
+      if (session?.user) return session;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
+    return null;
   }
 
   return (

@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 rem VENDOR-ONLY tool. Requires the private signing key (licensing\private\)
 rem and the source repo. Never copy this file or licensing\private\ into a
-rem client delivery folder (dist-client\).
+rem client delivery folder (client packages\).
 
 cd /d "%~dp0\.."
 

@@ -23,6 +23,9 @@ out/
 # misc
 .DS_Store
 *.pem
+# Test-only Ed25519 pair for license.verify fixtures (not production signing keys)
+!apps/local/src/lib/license/__fixtures__/test-private-key.pem
+!apps/local/src/lib/license/__fixtures__/test-public-key.pem
 
 # debug
 npm-debug.log*
@@ -63,5 +66,14 @@ license.json
 **/auth-secret.txt
 apps/local/data/
 
+# cached portable Node used for packaged-runtime tests (e.g. 22.20.0)
+apps/local/.tmp-node-*/
+
+# python (Pi scripts)
+__pycache__/
+*.pyc
+
 # lockfiles from pre-monorepo npm
 package-lock.json
+# Reproducible isolated client-package npm install (used by build-exe.ts)
+!apps/local/tools/client-package-package-lock.json

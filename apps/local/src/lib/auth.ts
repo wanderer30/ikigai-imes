@@ -3,16 +3,17 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { UserStatus } from "@prisma/client";
 import { authConfig } from "@/lib/auth.config";
+import { evaluatePasswordChangeGate } from "@/lib/auth/password-change-gate";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logger";
 import { loginSchema } from "@/lib/validation/auth.schema";
 
 const log = createLogger("auth");
 
-/** Re-check role/status from DB at most every 60s per JWT. */
+/** Re-check role/status / password gate from DB at most every 60s per JWT. */
 const ROLE_REFRESH_MS = 60_000;
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
@@ -50,10 +51,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
+        const gate = await evaluatePasswordChangeGate({
+          username: user.username,
+          plaintextPassword: parsed.data.password,
+          passwordHash: user.passwordHash,
+        });
+
         log.info("Login succeeded", {
           username: user.username,
           userId: user.id,
           role: user.role,
+          mustChangePassword: gate.mustChangePassword,
+          passwordGateError: gate.passwordGateError,
         });
 
         return {
@@ -62,17 +71,30 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           email: user.username,
           username: user.username,
           role: user.role,
+          mustChangePassword: gate.mustChangePassword,
+          passwordGateError: gate.passwordGateError,
         };
       },
     }),
   ],
   callbacks: {
     ...authConfig.callbacks,
-    jwt: async ({ token, user }) => {
+    jwt: async ({ token, user, trigger, session }) => {
+      if (trigger === "update" && session?.user) {
+        if (typeof session.user.mustChangePassword === "boolean") {
+          token.mustChangePassword = session.user.mustChangePassword;
+        }
+        if (typeof session.user.passwordGateError === "boolean") {
+          token.passwordGateError = session.user.passwordGateError;
+        }
+      }
+
       if (user) {
         token.id = user.id!;
         token.username = user.username;
         token.role = user.role;
+        token.mustChangePassword = Boolean(user.mustChangePassword);
+        token.passwordGateError = Boolean(user.passwordGateError);
         token.roleCheckedAt = Date.now();
         return token;
       }
@@ -83,16 +105,33 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         try {
           const dbUser = await db.user.findUnique({
             where: { id: userId },
-            select: { role: true, status: true, username: true },
+            select: {
+              role: true,
+              status: true,
+              username: true,
+              passwordHash: true,
+            },
           });
           token.roleCheckedAt = Date.now();
           if (!dbUser || dbUser.status !== UserStatus.ACTIVE) {
             log.warn("Session invalidated: user missing or inactive", { userId });
-            // Empty token forces Auth.js to treat session as unauthenticated
-            return { ...token, id: undefined, role: undefined, username: undefined };
+            return {
+              ...token,
+              id: undefined,
+              role: undefined,
+              username: undefined,
+              mustChangePassword: undefined,
+              passwordGateError: undefined,
+            };
           }
           token.role = dbUser.role;
           token.username = dbUser.username;
+          const gate = await evaluatePasswordChangeGate({
+            username: dbUser.username,
+            passwordHash: dbUser.passwordHash,
+          });
+          token.mustChangePassword = gate.mustChangePassword;
+          token.passwordGateError = gate.passwordGateError;
         } catch (error) {
           log.error("Failed to refresh JWT role/status from DB", {
             userId,
@@ -111,6 +150,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.id = token.id as string;
         session.user.username = token.username as string;
         session.user.role = token.role as import("@prisma/client").UserRole;
+        session.user.mustChangePassword = Boolean(token.mustChangePassword);
+        session.user.passwordGateError = Boolean(token.passwordGateError);
       }
       return session;
     },

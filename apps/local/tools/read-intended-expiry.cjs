@@ -1,6 +1,6 @@
 // Helper for tools/create-license.bat: looks up the intended expiry recorded
-// by build-exe.ts in dist-client/<slug>/client-info.txt, using the same slug
-// rule as build-exe.ts so the two stay in sync.
+// by build-exe.ts in client packages/<Client Name>/client-info.txt (raw client
+// folder name). Also tries the slugified folder for older layouts.
 const { readFileSync, existsSync } = require("node:fs");
 const path = require("node:path");
 
@@ -8,9 +8,16 @@ const client = process.argv[2];
 if (!client) process.exit(0);
 
 const slug = client.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-const infoPath = path.join(__dirname, "..", "dist-client", slug, "client-info.txt");
+const packagesRoot = path.join(__dirname, "..", "client packages");
+const candidates = [
+  path.join(packagesRoot, client, "client-info.txt"),
+  path.join(packagesRoot, slug, "client-info.txt"),
+  // Legacy path (pre client-packages rename)
+  path.join(__dirname, "..", "dist-client", slug, "client-info.txt"),
+];
 
-if (!existsSync(infoPath)) process.exit(0);
+const infoPath = candidates.find((p) => existsSync(p));
+if (!infoPath) process.exit(0);
 
 const content = readFileSync(infoPath, "utf8");
 const match = content.match(/^intendedExpiry=(.+)$/m);

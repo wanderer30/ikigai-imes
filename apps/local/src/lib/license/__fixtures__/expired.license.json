@@ -1,0 +1,9 @@
+{
+  "payload": {
+    "client": "Fixture Client",
+    "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "issuedAt": "2026-01-01T00:00:00.000Z",
+    "expiresAt": "2020-01-01T00:00:00.000Z"
+  },
+  "signature": "nYwcFq4AsTu3hO8obyKXqACBfVo9gN2+evVvbSEk/n7Z7RWjuZNMFXh//dN6oKQHG0izHBwpvXw0dBJYr/CwBw=="
+}

@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import { UserRole } from "@prisma/client";
-import { requireAuth, isDeveloper } from "@/lib/session";
+import {
+  PasswordChangeRequiredError,
+  requireAuth,
+  isDeveloper,
+} from "@/lib/session";
 import { getPublishedFormDepartments } from "@/lib/services/form.service";
 import { filterVisibleDepartments } from "@/lib/constants/feature-flags";
 import type { FormDepartment } from "@/lib/constants/form-departments";
@@ -14,8 +18,15 @@ export default async function ProtectedLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await requireAuth().catch(() => null);
-  if (!session) redirect("/login");
+  let session;
+  try {
+    session = await requireAuth();
+  } catch (error) {
+    if (error instanceof PasswordChangeRequiredError) {
+      redirect("/change-password");
+    }
+    redirect("/login");
+  }
 
   let availableDepartments: FormDepartment[] = [];
   try {

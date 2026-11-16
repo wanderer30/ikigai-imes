@@ -7,6 +7,8 @@ declare module "next-auth" {
       id: string;
       username: string;
       role: UserRole;
+      mustChangePassword?: boolean;
+      passwordGateError?: boolean;
     } & DefaultSession["user"];
   }
 
@@ -14,6 +16,8 @@ declare module "next-auth" {
     id: string;
     username: string;
     role: UserRole;
+    mustChangePassword?: boolean;
+    passwordGateError?: boolean;
   }
 }
 
@@ -22,5 +26,8 @@ declare module "next-auth/jwt" {
     id: string;
     username: string;
     role: UserRole;
+    mustChangePassword?: boolean;
+    passwordGateError?: boolean;
+    roleCheckedAt?: number;
   }
 }

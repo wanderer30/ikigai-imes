@@ -35,6 +35,7 @@ Audit snapshot of the hardening work: [`FINAL_REPORT.md`](./FINAL_REPORT.md).
 | `prisma/` | MySQL schema + migrations (dev) |
 | `prisma-sqlite/` | SQLite schema + migrations (client package) |
 | `tools/` | Launcher, packaging (`exe:build`), licensing helpers |
+| `docs/LICENSING.md` | Production license / fingerprint / fixture reference |
 | `logs/` | Dev ops logs (gitignored; created at runtime) |
 | `data/` | Dev/runtime data only if present (gitignored) |
 

@@ -10,8 +10,8 @@
  *   - the final output only contains compiled JS, never .ts files
  *
  * Workspace packages (@mes/shared, @mes/store) are copied into
- * vendor/ and rewritten to file: deps so the isolated copy can `npm install`
- * without a package-lock.json or the monorepo pnpm workspace.
+ * vendor/ and rewritten to file: deps so the isolated copy can `npm ci`
+ * using the committed tools/client-package-package-lock.json (required).
  * Usage:
  *   npx tsx tools/build-exe.ts --client "Acme Manufacturing" [--expires 2027-07-07] [--drive D]
  *
@@ -25,9 +25,10 @@
  * you don't have to remember/re-decide it later when you do have their
  * fingerprint and run tools/create-license.bat.
  *
- * Output: client packages/<client name>/ (on the chosen drive; repo root if C)
+ * Output: apps/local/client packages/<client name>/ (drive C) or
+ *   <drive>:\digital-paperwork-build\client packages\<client name>\
  *   launcher.exe          (client's only entry point — first run + every run after)
- *   node-runtime/node.exe (+ deps)
+ *   node-runtime/node.exe (portable Node 22.x — version asserted at pack time)
  *   app/  (compiled server + prisma migrations, no .ts files)
  *   licenses/license-public-key.txt   (baked in at package time)
  *   licenses/license-key.txt          (client drops their key in here)
@@ -36,6 +37,9 @@
  *   tools/fingerprint.bat
  *   client-info.txt
  *   README.txt
+ *
+ * This is the PRODUCTION SQLite client package. Do not confuse it with
+ * tools/demo-launcher (MySQL + pnpm dev) or apps/demo.
  */
 import { execSync } from "node:child_process";
 import * as esbuild from "esbuild";
@@ -51,6 +55,20 @@ import {
 import path from "node:path";
 import os from "node:os";
 import { ensureStandaloneInstrumentation } from "./ensure-standalone-instrumentation";
+import {
+  CLIENT_PACKAGE_LOCK_FILENAME,
+  PACKAGED_NODE_VERSION,
+  REQUIRED_NODE_MAJOR,
+  assertBuilderNodeMajor,
+  assertNoEnvFilesInPackage,
+  assertNoLicenseTestFixturesInPackage,
+  assertNoPackagedLogFiles,
+  assertNoPrivateKeysInPackage,
+  assertPackagedNodeRuntime,
+  packagedNodeDistName,
+  packagedNodeZipUrl,
+  shouldExcludePackagingTopLevel,
+} from "./client-package-guards";
 
 function parseArgs(argv: string[]): Record<string, string> {
   const args: Record<string, string> = {};
@@ -93,6 +111,14 @@ if (!existsSync(buildDriveRoot)) {
 async function main(client: string, expires: string | undefined) {
 const slug = client.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
+assertBuilderNodeMajor();
+
+console.log("Running schema:check (MySQL ↔ SQLite model parity)...");
+execSync("npx tsx tools/check-schema-parity.ts", {
+  cwd: root,
+  stdio: "inherit",
+});
+
 // Scratch space (dependency install + build cache) needs several GB —
 // let the user pick which drive absorbs that churn to avoid filling up C:.
 // Nested one level under the drive root (not directly at e.g. "D:\...") —
@@ -110,33 +136,19 @@ console.log("Preparing isolated build copy (keeps your dev environment untouched
 rmSync(srcCopyDir, { recursive: true, force: true });
 mkdirSync(srcCopyDir, { recursive: true });
 
-const EXCLUDE = new Set([
-  "node_modules",
-  ".next",
-  ".git",
-  "dist-client",
-  "client packages",
-  "licensing",
-  // Dev MySQL URLs — package build uses a temporary SQLite file instead.
-  ".env",
-  ".env.local",
-  ".env.development",
-  ".env.development.local",
-]);
-
 cpSync(root, srcCopyDir, {
   recursive: true,
   filter: (source) => {
     const rel = path.relative(root, source);
-    const topLevel = rel.split(path.sep)[0];
-    return !EXCLUDE.has(topLevel);
+    if (!rel) return true;
+    const topLevel = rel.split(path.sep)[0] ?? "";
+    return !shouldExcludePackagingTopLevel(topLevel);
   },
 });
 
 // This app lives in a pnpm workspace (@mes/shared, @mes/store). The
 // isolated copy is not a workspace, so rewrite those deps to local folders
-// and use a normal install (there is no package-lock.json — only pnpm-lock
-// at the monorepo root).
+// and install via npm using tools/client-package-package-lock.json when present.
 console.log("Vendoring workspace packages into the isolated copy...");
 const vendorDir = path.join(srcCopyDir, "vendor");
 mkdirSync(vendorDir, { recursive: true });
@@ -185,8 +197,21 @@ tsconfig.exclude = Array.from(
 );
 writeFileSync(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
 
-console.log("Installing dependencies in the isolated copy...");
-execSync("npm install", { cwd: srcCopyDir, stdio: "inherit" });
+const lockSource = path.join(root, "tools", CLIENT_PACKAGE_LOCK_FILENAME);
+const lockDest = path.join(srcCopyDir, "package-lock.json");
+if (!existsSync(lockSource)) {
+  throw new Error(
+    `Missing required ${path.join("tools", CLIENT_PACKAGE_LOCK_FILENAME)}. ` +
+      `Generate it on Node.js ${REQUIRED_NODE_MAJOR}.x with:\n` +
+      `  pnpm --filter @mes/local exec tsx tools/generate-client-package-lock.ts\n` +
+      `Then commit that file. Packaging uses npm ci only (no npm install fallback).`,
+  );
+}
+console.log(
+  `Installing dependencies with npm ci (${CLIENT_PACKAGE_LOCK_FILENAME})...`,
+);
+cpSync(lockSource, lockDest);
+execSync("npm ci", { cwd: srcCopyDir, stdio: "inherit" });
 
 console.log("Generating SQLite Prisma client (overrides MySQL client in this copy only)...");
 execSync("npx prisma generate --schema prisma-sqlite/schema.prisma", {
@@ -297,6 +322,10 @@ cpSync(path.join(srcCopyDir, ".next", "static"), path.join(appDir, ".next", "sta
 });
 cpSync(path.join(srcCopyDir, "public"), path.join(appDir, "public"), { recursive: true });
 rmSync(path.join(appDir, "prisma-seed-build"), { recursive: true, force: true });
+// Next file tracing can pull a cwd `logs/` into standalone → app/logs. Never ship
+// machine logs; runtime writes to <install>/logs via MES_DATA_DIR (not app/logs).
+rmSync(path.join(appDir, "logs"), { recursive: true, force: true });
+rmSync(path.join(outDir, "logs"), { recursive: true, force: true });
 
 // Bundle only what's needed to run migrations: the schema + migrations dir.
 // No source .ts anywhere here — schema.prisma is a declarative config file,
@@ -346,12 +375,13 @@ execSync(
 rmSync(path.join(appDir, "vendor"), { recursive: true, force: true });
 rmSync(path.join(appDir, "node_modules", "@mes"), { recursive: true, force: true });
 
-console.log("Downloading portable Node.js runtime...");
+console.log(
+  `Downloading portable Node.js runtime v${PACKAGED_NODE_VERSION} (pinned; not builder process.version)...`,
+);
 const nodeRuntimeDir = path.join(outDir, "node-runtime");
 mkdirSync(nodeRuntimeDir, { recursive: true });
-const nodeVersion = process.version.replace(/^v/, "");
-const nodeDistName = `node-v${nodeVersion}-win-x64`;
-const nodeZipUrl = `https://nodejs.org/dist/v${nodeVersion}/${nodeDistName}.zip`;
+const nodeDistName = packagedNodeDistName(PACKAGED_NODE_VERSION);
+const nodeZipUrl = packagedNodeZipUrl(PACKAGED_NODE_VERSION);
 const tmpZipPath = path.join(os.tmpdir(), `${nodeDistName}.zip`);
 
 function isUsableZip(filePath: string): boolean {
@@ -388,8 +418,12 @@ execSync(
   `powershell -NoProfile -Command "Expand-Archive -Path '${tmpZipPath}' -DestinationPath '${nodeRuntimeDir}' -Force"`,
   { stdio: "inherit" }
 );
-cpSync(path.join(nodeRuntimeDir, nodeDistName, "node.exe"), path.join(nodeRuntimeDir, "node.exe"));
+const packagedNodeExe = path.join(nodeRuntimeDir, "node.exe");
+cpSync(path.join(nodeRuntimeDir, nodeDistName, "node.exe"), packagedNodeExe);
 rmSync(path.join(nodeRuntimeDir, nodeDistName), { recursive: true, force: true });
+
+const packagedNodeVersion = assertPackagedNodeRuntime(packagedNodeExe);
+console.log(`Packaged node-runtime/node.exe OK (v${packagedNodeVersion.replace(/^v/, "")})`);
 
 console.log("Building launcher.exe (license prompt + process launcher)...");
 execSync(
@@ -413,6 +447,18 @@ writeFileSync(path.join(licensesDir, "license-public-key.txt"), match[1]);
 const toolsDir = path.join(outDir, "tools");
 mkdirSync(toolsDir, { recursive: true });
 cpSync(path.join(root, "tools", "fingerprint.bat"), path.join(toolsDir, "fingerprint.bat"));
+cpSync(path.join(root, "tools", "backup-mes.bat"), path.join(toolsDir, "backup-mes.bat"));
+cpSync(path.join(root, "tools", "restore-mes.bat"), path.join(toolsDir, "restore-mes.bat"));
+cpSync(
+  path.join(root, "tools", "mes-sqlite-maintenance.cjs"),
+  path.join(toolsDir, "mes-sqlite-maintenance.cjs"),
+);
+const packageDocsDir = path.join(outDir, "docs");
+mkdirSync(packageDocsDir, { recursive: true });
+cpSync(
+  path.join(root, "docs", "BACKUP_RESTORE.md"),
+  path.join(packageDocsDir, "BACKUP_RESTORE.md"),
+);
 
 writeFileSync(
   path.join(outDir, "README.txt"),
@@ -463,6 +509,13 @@ writeFileSync(
     "another computer will make the app refuse to start — contact your vendor for",
     "a new license if you're migrating to new hardware.",
     "",
+    "SQLite backup / restore (this package only — not SQL Server):",
+    "  Stop MES first (close the launcher console). Then use:",
+    "    tools\\backup-mes.bat   — copy data to a folder OUTSIDE this install",
+    "    tools\\restore-mes.bat  — restore from a verified MES-backup-... folder",
+    "  Full procedure: docs\\BACKUP_RESTORE.md",
+    "  Restoring onto a different PC may need license reactivation and Pi setup.",
+    "",
     "Support / troubleshooting:",
     "  If something goes wrong, send your vendor the entire \"logs\" folder next",
     "  to launcher.exe. It contains:",
@@ -470,6 +523,7 @@ writeFileSync(
     "    logs\\error.log     — warnings and errors only",
     "    logs\\launcher.log  — startup, migrate, seed, license",
     "  Include the approximate time of the problem when you contact support.",
+    "  Do not send backup folders that contain secrets or tokens unless asked.",
     "",
   ].join("\n")
 );
@@ -504,8 +558,19 @@ writeFileSync(
   ].join("\n")
 );
 
+console.log(
+  "Verifying package output (no .env* secrets, no private keys, no packaged logs, no license test fixtures)...",
+);
+assertNoEnvFilesInPackage(outDir);
+assertNoPrivateKeysInPackage(outDir);
+assertNoPackagedLogFiles(outDir);
+assertNoLicenseTestFixturesInPackage(outDir);
+
 console.log(`\nClient package ready: ${outDir}`);
-console.log("Contains no application source code — only compiled JS, a portable Node runtime, and launcher.exe.");
+console.log(
+  "PRODUCTION SQLite client package — compiled JS, portable Node 22, launcher.exe. " +
+    "Do not ship tools/demo-launcher or apps/demo instead of this folder.",
+);
 if (expires) {
   console.log(`Intended expiry (${expires}) recorded in client-info.txt for when you issue the license.`);
 }

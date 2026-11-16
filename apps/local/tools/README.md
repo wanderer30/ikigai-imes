@@ -1,10 +1,46 @@
 # Vendor tools
 
 Everything needed to package and license the app for a client lives in this
-folder. Nothing here is shipped to the client except `fingerprint.bat`, which
-gets copied into their package automatically.
+folder. Client packages receive `fingerprint.bat`, `backup-mes.bat`,
+`restore-mes.bat`, and `mes-sqlite-maintenance.cjs` under `tools/` (SQLite
+backup/restore — see [`docs/BACKUP_RESTORE.md`](../docs/BACKUP_RESTORE.md)).
 
-Run all of this from the repo root (the `.bat` files `cd` there themselves).
+**Production vs demo:** `create-client-package.bat` builds the **production
+SQLite** client folder under `apps/local/client packages/<Client Name>/`.
+That package requires an Ed25519 machine-bound license. Do **not** send
+`tools/demo-launcher` or `apps/demo` (MySQL / pnpm dev demos) as the customer
+deliverable — those paths have **no** production license gate.
+
+**Technical reference:** payload shape, fingerprint algorithm, verify order,
+and test fixtures are documented in [`docs/LICENSING.md`](../docs/LICENSING.md).
+
+Packaging requires **Node.js 22.x** (see `apps/local/.nvmrc`) and the committed
+lockfile `tools/client-package-package-lock.json`. The isolated build always
+runs **`npm ci`** from that file — there is no `npm install` fallback.
+
+### Generate / refresh the client-package lockfile (Node 22 only)
+
+```bat
+REM Use Node 22.x (nvm use 22 / fnm use / etc.)
+cd apps\local
+node -p "process.versions.node"
+REM must print 22.x
+
+pnpm exec tsx tools/generate-client-package-lock.ts
+git add tools/client-package-package-lock.json
+git commit -m "Add client package npm lock for reproducible npm ci"
+```
+
+Then build the production package:
+
+```bat
+tools\create-client-package.bat
+```
+
+Private PEMs under `licensing/` are excluded; packaging fails if any private
+key path or `.env*` file appears in the output.
+
+Run the `.bat` files from this tree (they `cd` to `apps/local` themselves).
 
 ## One-time setup
 
@@ -45,9 +81,9 @@ dependencies, builds Next.js, downloads a portable Node runtime, and packs
 `launcher.exe`). When it finishes you'll have:
 
 ```
-dist-client/<client-slug>/
+apps/local/client packages/<Client Name>/
   launcher.exe            (client's only entry point — first run + every run after)
-  node-runtime/           (portable Node — no separate install needed)
+  node-runtime/node.exe   (portable Node 22.x — version asserted at pack time)
   app/                    (compiled server, no source code)
   licenses/
     license-public-key.txt  (baked in at package time)
@@ -144,7 +180,7 @@ while remoted in, instead of the client doing any of it themselves.
    expected.
 
 2. **Get the whole package onto the client's machine.** Remote in, then copy
-   `dist-client\<client-slug>\` over (drag-and-drop through the remote
+   `apps\local\client packages\<Client Name>\` over (drag-and-drop through the remote
    session, a shared drive, or a USB stick if you're on-site).
 
 3. **Run `tools\fingerprint.bat` yourself**, while remoted into their
@@ -198,6 +234,44 @@ every future launch goes straight to starting the server.
 | `fingerprint-cli.ts` | Dev-side fingerprint check (not for clients) |
 | `read-intended-expiry.cjs` | Helper: recalls the expiry recorded in step 1 |
 | `launcher.js` | Source for `launcher.exe` (packaged by `build-exe.ts`) |
+
+## Administrator password recovery (vendor-only)
+
+Use this only when a client loses the administrator password. **Do not** ship
+recovery scripts, temporary credentials, or this procedure inside the client
+package. There is no authentication bypass and no master password.
+
+### Marker file
+
+Path (packaged): `<install>/data/require-password-change`  
+(`MES_DATA_DIR/require-password-change`; in dev, `MES_DATA_DIR` or `<cwd>/data`)
+
+Exact JSON format (nothing else is accepted):
+
+```json
+{
+  "version": 1,
+  "usernames": ["admin"]
+}
+```
+
+Semantics:
+
+- **Missing file** → normal authentication (no marker-based force-change).
+- **Valid file** → listed usernames must change password before using MES.
+- **Present but unreadable/malformed** → fail closed for protected access; fix or remove the file.
+
+### Recovery steps
+
+1. Stop MES completely (`launcher.exe` closed; no leftover `node.exe` for that install).
+2. Back up with `tools/backup-mes.bat` (SQLite-only; see [`../docs/BACKUP_RESTORE.md`](../docs/BACKUP_RESTORE.md)).
+3. Offline, generate a bcrypt hash with cost factor **12** (same as the app), e.g. a one-off Node snippet using `bcryptjs.hash("TemporaryStrongPass!", 12)`.
+4. Update only the target user’s `passwordHash` in the stopped database (or on a copy first). Prefer a strong temporary password that is **not** `admin123` / `user123`.
+5. Create `data/require-password-change` with the JSON format above listing that username.
+6. Start MES, sign in with the temporary password, and complete the forced password change in the UI.
+7. Confirm the username was removed from the marker (file deleted if empty). Remove any notes that contain the temporary password.
+
+Seeded defaults `admin` / `admin123` and `user` / `user123` also force a password change without a marker. New passwords must not equal those defaults.
 
 ## Client support logs
 

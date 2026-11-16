@@ -1,8 +1,11 @@
 @echo off
 setlocal enabledelayedexpansion
-rem VENDOR-ONLY tool. Builds a full no-Docker client delivery package
-rem (launcher.exe + portable Node runtime + compiled app, no source code).
-rem Run this from the source repo. Requires Node.js and npm installed.
+rem VENDOR-ONLY tool. Builds the PRODUCTION no-Docker SQLite client package
+rem (launcher.exe + portable Node 22 + compiled app, no source code).
+rem Run this from the source repo. Requires Node.js 22.x and npm installed.
+rem
+rem Do NOT send tools\demo-launcher or apps\demo to the client — those are
+rem developer/demo MySQL workflows, not this production package.
 rem
 rem This does NOT issue a license yet — that needs the client's machine
 rem fingerprint, which doesn't exist until they run tools\fingerprint.bat
@@ -12,8 +15,12 @@ rem run tools\create-license.bat to finish licensing them.
 cd /d "%~dp0\.."
 
 echo ============================================
-echo  Create a new client package
+echo  Create PRODUCTION client package (SQLite)
 echo ============================================
+echo.
+echo  Output: apps\local\client packages\^<Client Name^>\
+echo  Not for demo: do not ship tools\demo-launcher or apps\demo.
+echo  Requires Node.js 22.x (see apps\local\.nvmrc).
 echo.
 
 set /p CLIENT_NAME=Client name (e.g. Acme Manufacturing):
@@ -44,7 +51,7 @@ echo.
 if errorlevel 1 (
     echo Package build failed. See error above.
 ) else (
-    echo Done. Package is under "client packages\%CLIENT_NAME%"
+    echo Done. PRODUCTION package is under "client packages\%CLIENT_NAME%"
     echo.
     echo Next steps:
     echo   1. Send the whole package folder to the client.

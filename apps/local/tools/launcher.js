@@ -34,6 +34,10 @@ const { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, rena
 const { networkInterfaces, platform, arch } = require("node:os");
 const http = require("node:http");
 const path = require("node:path");
+const {
+  attachChildShutdown,
+  installLauncherSignalHandlers,
+} = require("./launcher-shutdown");
 
 const ROOT = path.dirname(process.execPath);
 const LICENSES_DIR = path.join(ROOT, "licenses");
@@ -619,6 +623,14 @@ function startServer() {
 
   const child = spawn(NODE_EXE, [SERVER_JS], { cwd: APP_DIR, env, stdio: "inherit" });
 
+  // Graceful SIGTERM → wait for exit → taskkill /T /F only after timeout.
+  // Keeps the launcher alive until the child exits (no sync wait loop).
+  const { beginShutdown } = attachChildShutdown({
+    child,
+    log: fileLog,
+  });
+  installLauncherSignalHandlers(beginShutdown);
+
   waitForServerReady(Number(port), publicUrl, () => {
     fileLog("INFO", `App is ready at ${publicUrl}`);
     console.log("\n============================================");
@@ -650,11 +662,6 @@ function startServer() {
     console.log(`Opening ${publicUrl} in your browser...`);
     openBrowser(publicUrl);
   });
-
-  child.on("exit", (code) => {
-    fileLog("INFO", `Server process exited with code ${code ?? 0}`);
-    process.exit(code ?? 0);
-  });
 }
 
 function printFingerprintAndExit() {
@@ -683,7 +690,9 @@ async function main() {
     return;
   }
   console.log("\nYour browser will open automatically once the app is ready.");
-  console.log("Keep this window open while using the app. Close it to stop the app.\n");
+  console.log("Keep this window open while using the app.");
+  console.log("Press Ctrl+C to stop the app (waits for the server to shut down cleanly).\n");
+  console.log("Note: Ending launcher.exe via Task Manager may leave node.exe running.\n");
   startServer();
 }
 
