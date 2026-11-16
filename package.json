@@ -20,7 +20,7 @@
     "exe:build": "pnpm --filter @mes/local exe:build"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "packageManager": "pnpm@9.15.0"
 }
