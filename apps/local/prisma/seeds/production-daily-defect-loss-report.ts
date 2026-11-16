@@ -1,150 +1,19 @@
-import { FieldType, FormStatus, PrismaClient } from "@prisma/client";
-import {
-  FG_ROWS,
-  HEADER_FIELD_LABELS,
-  IP_ROWS,
-  SHIFT_OPTIONS,
-} from "../../src/lib/constants/defect-loss-report";
+import { FormStatus, PrismaClient } from "@prisma/client";
+import { DLR_V2_MARKER_FIELD } from "../../src/lib/constants/defect-loss-report";
+import { buildDefectLossReportV2Fields } from "./defect-loss-report-fields";
+import { DLR_SEED_TRANSACTION_OPTIONS, createPublishedDlrVersion } from "./dlr-version-publish";
 
 const prisma = new PrismaClient();
 
 const FORM_NAME = "Production Daily Defect Loss Report";
 
-type FieldDef = {
-  label: string;
-  fieldType: FieldType;
-  isRequired: boolean;
-  minValue?: number;
-  options?: { value: string; label: string }[];
-};
+const ALL_V2_FIELDS = buildDefectLossReportV2Fields();
 
-const HEADER_FIELDS: FieldDef[] = [
-  { label: HEADER_FIELD_LABELS.controlNo, fieldType: FieldType.TEXT, isRequired: false },
-  { label: HEADER_FIELD_LABELS.datePrepared, fieldType: FieldType.DATE, isRequired: true },
-  { label: HEADER_FIELD_LABELS.partName, fieldType: FieldType.TEXT, isRequired: true },
-  { label: HEADER_FIELD_LABELS.model, fieldType: FieldType.TEXT, isRequired: false },
-  { label: HEADER_FIELD_LABELS.partNumber, fieldType: FieldType.TEXT, isRequired: true },
-  { label: HEADER_FIELD_LABELS.lineNo, fieldType: FieldType.TEXT, isRequired: true },
-  { label: HEADER_FIELD_LABELS.productionDate, fieldType: FieldType.DATE, isRequired: true },
-  {
-    label: HEADER_FIELD_LABELS.shift,
-    fieldType: FieldType.DROPDOWN,
-    isRequired: true,
-    options: [...SHIFT_OPTIONS],
-  },
-];
-
-function buildFgFields(): FieldDef[] {
-  const fields: FieldDef[] = [];
-  for (let n = 1; n <= FG_ROWS; n++) {
-    fields.push(
-      { label: `FG ${n} Defect Code/Name`, fieldType: FieldType.TEXT, isRequired: false },
-      { label: `FG ${n} Process Name`, fieldType: FieldType.TEXT, isRequired: false },
-      {
-        label: `FG ${n} Operator/Inspector In-charge`,
-        fieldType: FieldType.TEXT,
-        isRequired: false,
-      },
-      {
-        label: `FG ${n} Defect Quantity`,
-        fieldType: FieldType.NUMBER,
-        isRequired: false,
-        minValue: 0,
-      },
-      { label: `FG ${n} Total`, fieldType: FieldType.NUMBER, isRequired: false },
-    );
-  }
-  fields.push({
-    label: HEADER_FIELD_LABELS.fgOverallTotal,
-    fieldType: FieldType.NUMBER,
-    isRequired: false,
+async function versionHasV2Schema(formVersionId: string): Promise<boolean> {
+  const marker = await prisma.formField.findFirst({
+    where: { formVersionId, label: DLR_V2_MARKER_FIELD },
   });
-  return fields;
-}
-
-function buildIpFields(): FieldDef[] {
-  const fields: FieldDef[] = [];
-  for (let n = 1; n <= IP_ROWS; n++) {
-    fields.push(
-      { label: `IP ${n} Defect Code/Name`, fieldType: FieldType.TEXT, isRequired: false },
-      { label: `IP ${n} Process Name`, fieldType: FieldType.TEXT, isRequired: false },
-      {
-        label: `IP ${n} Operator/Inspector In-charge`,
-        fieldType: FieldType.TEXT,
-        isRequired: false,
-      },
-      {
-        label: `IP ${n} Defect Quantity`,
-        fieldType: FieldType.NUMBER,
-        isRequired: false,
-        minValue: 0,
-      },
-      { label: `IP ${n} Total`, fieldType: FieldType.NUMBER, isRequired: false },
-    );
-  }
-  fields.push({
-    label: HEADER_FIELD_LABELS.ipOverallTotal,
-    fieldType: FieldType.NUMBER,
-    isRequired: false,
-  });
-  return fields;
-}
-
-const SIGN_OFF_FIELDS: FieldDef[] = [
-  { label: HEADER_FIELD_LABELS.preparedBy, fieldType: FieldType.TEXT, isRequired: false },
-  { label: HEADER_FIELD_LABELS.preparedByDate, fieldType: FieldType.DATE, isRequired: false },
-  { label: HEADER_FIELD_LABELS.checkedBy, fieldType: FieldType.TEXT, isRequired: false },
-  { label: HEADER_FIELD_LABELS.checkedByDate, fieldType: FieldType.DATE, isRequired: false },
-  {
-    label: HEADER_FIELD_LABELS.reportReceivedBy,
-    fieldType: FieldType.TEXT,
-    isRequired: false,
-  },
-  {
-    label: HEADER_FIELD_LABELS.reportReceivedByDate,
-    fieldType: FieldType.DATE,
-    isRequired: false,
-  },
-];
-
-const ALL_FIELDS: FieldDef[] = [
-  ...HEADER_FIELDS,
-  ...buildFgFields(),
-  ...buildIpFields(),
-  ...SIGN_OFF_FIELDS,
-];
-
-async function createFields(formVersionId: string, fields: FieldDef[]): Promise<void> {
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i];
-    await prisma.formField.create({
-      data: {
-        formVersionId,
-        label: field.label,
-        fieldType: field.fieldType,
-        order: i + 1,
-        isRequired: field.isRequired,
-        validationRules:
-          field.minValue !== undefined
-            ? {
-                create: {
-                  minValue: field.minValue,
-                  errorMessage: "Value cannot be negative",
-                },
-              }
-            : undefined,
-        options: field.options
-          ? {
-              create: field.options.map((opt, order) => ({
-                value: opt.value,
-                label: opt.label,
-                order,
-              })),
-            }
-          : undefined,
-      },
-    });
-  }
+  return marker != null;
 }
 
 async function main() {
@@ -156,47 +25,71 @@ async function main() {
   }
   console.log(`  ✓ Found admin user: ${admin.fullName}`);
 
-  const existing = await prisma.form.findFirst({ where: { name: FORM_NAME } });
-  if (existing) {
-    console.log(`\n  ⚠ Form "${FORM_NAME}" already exists (id: ${existing.id}). Skipping.`);
+  const existing = await prisma.form.findFirst({
+    where: { name: FORM_NAME },
+    include: { versions: { orderBy: { versionNumber: "desc" } } },
+  });
+
+  if (!existing) {
+    try {
+      const formId = await prisma.$transaction(async (tx) => {
+        const form = await tx.form.create({
+          data: {
+            name: FORM_NAME,
+            department: "Assembly",
+            description:
+              "Daily defect and loss tracking for finished goods and in-process parts with sign-off.",
+            status: FormStatus.PUBLISHED,
+            createdBy: admin.id,
+          },
+        });
+        await createPublishedDlrVersion(tx, {
+          formId: form.id,
+          versionNumber: 1,
+          fields: ALL_V2_FIELDS,
+          publishedAt: new Date(),
+        });
+        return form.id;
+      }, DLR_SEED_TRANSACTION_OPTIONS);
+      console.log(`  ✓ Form and version 1 created (id: ${formId})`);
+      console.log(`  ✓ All sections: ${ALL_V2_FIELDS.length} field(s) created`);
+    } catch (error) {
+      console.error("\n  Form creation rolled back due to failure...", error);
+      throw new Error("Seed aborted — form rolled back");
+    }
+
+    console.log(`\n✓ "${FORM_NAME}" seeded successfully with ${ALL_V2_FIELDS.length} fields.`);
     return;
   }
 
-  let formId: string | undefined;
-
-  try {
-    const form = await prisma.form.create({
-      data: {
-        name: FORM_NAME,
-        department: "Assembly",
-        description:
-          "Daily defect and loss tracking for finished goods and in-process parts with sign-off.",
-        status: FormStatus.PUBLISHED,
-        createdBy: admin.id,
-        versions: {
-          create: {
-            versionNumber: 1,
-            publishedAt: new Date(),
-          },
-        },
-      },
-      include: { versions: true },
-    });
-    formId = form.id;
-    const formVersionId = form.versions[0]!.id;
-    console.log(`  ✓ Form and version 1 created (id: ${formId})`);
-
-    await createFields(formVersionId, ALL_FIELDS);
-    console.log(`  ✓ All sections: ${ALL_FIELDS.length} field(s) created`);
-  } catch (error) {
-    console.error("\n  Rolling back form due to failure...", error);
-    if (formId) {
-      await prisma.form.delete({ where: { id: formId } }).catch(() => {});
-    }
-    throw new Error("Seed aborted — form rolled back");
+  const latest = existing.versions[0];
+  if (latest && (await versionHasV2Schema(latest.id))) {
+    console.log(`\n  ⚠ "${FORM_NAME}" already has the latest schema. Skipping.`);
+    return;
   }
 
-  console.log(`\n✓ "${FORM_NAME}" seeded successfully with ${ALL_FIELDS.length} fields.`);
+  const nextVersionNumber = latest ? latest.versionNumber + 1 : 1;
+  try {
+    await prisma.$transaction(
+      (tx) =>
+        createPublishedDlrVersion(tx, {
+          formId: existing.id,
+          versionNumber: nextVersionNumber,
+          fields: ALL_V2_FIELDS,
+          publishedAt: new Date(),
+        }),
+      DLR_SEED_TRANSACTION_OPTIONS,
+    );
+  } catch (error) {
+    console.error("\n  Version creation rolled back due to failure...", error);
+    throw new Error("Seed aborted — rolled back");
+  }
+  console.log(`  ✓ Form version ${nextVersionNumber} created and published`);
+
+  console.log(
+    `\n✓ "${FORM_NAME}" upgraded to version ${nextVersionNumber} (${ALL_V2_FIELDS.length} fields).`,
+  );
+  console.log("  Existing submissions on older versions were not modified.");
 }
 
 main()

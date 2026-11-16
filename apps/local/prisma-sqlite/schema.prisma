@@ -82,6 +82,8 @@ model User {
   updatedSubmissions FormSubmission[] @relation("SubmissionUpdatedBy")
   auditLogs          AuditLog[]
   devices            Device[]
+  categoryReportsCreated CategoryDefectReport[] @relation("CategoryDefectReportCreatedBy")
+  categoryReportsUpdated CategoryDefectReport[] @relation("CategoryDefectReportUpdatedBy")
 }
 
 model Form {
@@ -195,6 +197,8 @@ model FormSubmission {
   /// Optional line identity (mirrors Device.lineCode). Null = default/single-line v1.
   /// Reserved so multi-line ACTIVE boards can be unique on (user, day, line) later.
   productionLineKey String?
+  /// Client-generated event key for retry-safe creates (DLR: "dlr:{reportId}"). Null for all other submissions.
+  idempotencyKey    String?           @unique
   createdBy         String
   createdAt         DateTime          @default(now())
   updatedBy         String
@@ -302,4 +306,42 @@ model ProductionCountEvent {
   @@index([productionDayKey])
   @@index([submissionId])
   @@index([deviceId])
+}
+
+/// Hourly category defect report. Separate from Defect Loss Report submissions.
+model CategoryDefectReport {
+  id                String           @id @default(cuid())
+  productionDayKey  String
+  productionLineKey String?
+  slotLabel         String
+  status            SubmissionStatus @default(PENDING)
+  idempotencyKey    String           @unique
+  partName          String           @default("")
+  partNo            String           @default("")
+  lineNo            String           @default("")
+  createdBy         String
+  updatedBy         String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  creator    User                     @relation("CategoryDefectReportCreatedBy", fields: [createdBy], references: [id])
+  updater    User                     @relation("CategoryDefectReportUpdatedBy", fields: [updatedBy], references: [id])
+  quantities CategoryDefectQuantity[]
+
+  @@index([productionDayKey, productionLineKey, slotLabel], map: "CategoryDefectReport_day_line_slot_idx")
+  @@index([createdBy])
+  @@index([status])
+}
+
+/// One non-negative quantity per category on a category defect report.
+model CategoryDefectQuantity {
+  id          String @id @default(cuid())
+  reportId    String
+  categoryKey String
+  quantity    Int
+
+  report CategoryDefectReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, categoryKey])
+  @@index([reportId])
 }

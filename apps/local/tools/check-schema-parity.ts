@@ -59,10 +59,10 @@ diff("enums", mysqlEnums, sqliteEnums);
 const mysqlNorm = normalize(mysql);
 const sqliteNorm = normalize(sqlite);
 if (mysqlNorm !== sqliteNorm) {
-  // Soft warning: attribute/order differences after stripping @db may remain.
-  // Model/enum name parity above is the hard gate.
-  console.warn(
-    "[schema:check] Normalized schema text differs (field attributes/order). Review manually if models were changed.",
+  // Hard fail: field-level drift (after stripping provider attrs) must not ship.
+  failed = true;
+  console.error(
+    "[schema:check] Normalized schema text differs (field attributes/order). Keep prisma/ and prisma-sqlite/ in sync.",
   );
 }
 
