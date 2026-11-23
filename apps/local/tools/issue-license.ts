@@ -16,6 +16,7 @@
 import { createPrivateKey, sign } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { assertProductionLicenseKeyPair } from "./license-key-pairing";
 
 interface LicensePayload {
   client: string;
@@ -59,6 +60,13 @@ if (!existsSync(privateKeyPath)) {
   console.error(
     `No signing key found at ${privateKeyPath}.\nRun tools/keygen.ts first (once, ever).`
   );
+  process.exit(1);
+}
+
+try {
+  assertProductionLicenseKeyPair(root);
+} catch (err) {
+  console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 }
 

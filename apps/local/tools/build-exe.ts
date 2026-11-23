@@ -69,6 +69,11 @@ import {
   packagedNodeZipUrl,
   shouldExcludePackagingTopLevel,
 } from "./client-package-guards";
+import {
+  assertProductionLicenseKeyPair,
+  extractPublicKeyPemFromModuleSource,
+  spkiSha256,
+} from "./license-key-pairing";
 
 function parseArgs(argv: string[]): Record<string, string> {
   const args: Record<string, string> = {};
@@ -431,18 +436,24 @@ execSync(
   { stdio: "inherit" }
 );
 
+console.log("Verifying production signing key pairs with embedded public key...");
+const pairing = assertProductionLicenseKeyPair(root);
+console.log(`License keypair OK (SPKI SHA-256 ${pairing.spkiSha256.slice(0, 12)}…)`);
+
 console.log("Embedding license public key (safe to ship — verification only)...");
 const publicKeyModule = readFileSync(
   path.join(root, "src", "lib", "license-public-key.ts"),
   "utf8"
 );
-const match = publicKeyModule.match(/`([\s\S]*?)`/);
-if (!match) {
-  throw new Error("Could not extract PEM from license-public-key.ts");
+const embeddedPublicPem = extractPublicKeyPemFromModuleSource(publicKeyModule);
+if (spkiSha256(embeddedPublicPem) !== pairing.spkiSha256) {
+  throw new Error(
+    "Internal error: embedded public key SPKI does not match pairing check result.",
+  );
 }
 const licensesDir = path.join(outDir, "licenses");
 mkdirSync(licensesDir, { recursive: true });
-writeFileSync(path.join(licensesDir, "license-public-key.txt"), match[1]);
+writeFileSync(path.join(licensesDir, "license-public-key.txt"), embeddedPublicPem);
 
 const toolsDir = path.join(outDir, "tools");
 mkdirSync(toolsDir, { recursive: true });

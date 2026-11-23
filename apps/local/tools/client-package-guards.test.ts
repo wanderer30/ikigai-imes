@@ -209,6 +209,7 @@ describe("packaging wiring contracts", () => {
     assert.match(source, /assertNoPrivateKeysInPackage/);
     assert.match(source, /assertNoPackagedLogFiles/);
     assert.match(source, /assertNoLicenseTestFixturesInPackage/);
+    assert.match(source, /assertProductionLicenseKeyPair/);
     assert.match(source, /rmSync\(path\.join\(appDir, "logs"\)/);
     assert.match(source, /npm ci/);
     assert.match(source, /Missing required/);
