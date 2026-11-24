@@ -21,7 +21,10 @@ import {
   passwordChangeMarkerPath,
 } from "./password-change-marker";
 import { isKnownDefaultPassword } from "./default-passwords";
-import { isUnauthenticatedPublicPath } from "@/lib/auth.config";
+import {
+  isUnauthenticatedPublicPath,
+  resolveMiddlewareAuthDecision,
+} from "@/lib/auth.config";
 import { PasswordChangeRequiredError } from "@/lib/session";
 
 describe("default passwords", () => {
@@ -244,6 +247,19 @@ describe("bypass prevention contracts", () => {
     assert.match(source, /mustChangePassword/);
     assert.match(source, /\/change-password/);
     assert.match(source, /api\/devices/);
+    assert.match(source, /applyAuthSessionClaims/);
+  });
+
+  it("middleware decision helper still enforces first-login redirects", () => {
+    const flagged = { user: { mustChangePassword: true } };
+    assert.deepEqual(
+      resolveMiddlewareAuthDecision(flagged, "/dashboard"),
+      { type: "redirect", pathname: "/change-password" },
+    );
+    assert.deepEqual(
+      resolveMiddlewareAuthDecision(flagged, "/change-password"),
+      { type: "allow" },
+    );
   });
 
   it("requireAuth blocks password-change flags while allow helper does not", () => {

@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { UserStatus } from "@prisma/client";
 import { authConfig } from "@/lib/auth.config";
+import { applyAuthSessionClaims } from "@/lib/auth-session-claims";
 import { evaluatePasswordChangeGate } from "@/lib/auth/password-change-gate";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logger";
@@ -78,7 +79,9 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
     }),
   ],
   callbacks: {
-    ...authConfig.callbacks,
+    // Keep authorized from the edge config; do not spread the whole callbacks
+    // object (that tightens JWT invalidate typing without changing runtime).
+    authorized: authConfig.callbacks.authorized,
     jwt: async ({ token, user, trigger, session }) => {
       if (trigger === "update" && session?.user) {
         if (typeof session.user.mustChangePassword === "boolean") {
@@ -115,6 +118,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
           token.roleCheckedAt = Date.now();
           if (!dbUser || dbUser.status !== UserStatus.ACTIVE) {
             log.warn("Session invalidated: user missing or inactive", { userId });
+            // Session callback treats missing token.id as signed-out.
             return {
               ...token,
               id: undefined,
@@ -122,7 +126,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
               username: undefined,
               mustChangePassword: undefined,
               passwordGateError: undefined,
-            };
+            } as unknown as typeof token;
           }
           token.role = dbUser.role;
           token.username = dbUser.username;
@@ -142,18 +146,6 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
 
       return token;
     },
-    session: async ({ session, token }) => {
-      if (!token.id) {
-        return { ...session, user: undefined as never, expires: session.expires };
-      }
-      if (session.user) {
-        session.user.id = token.id as string;
-        session.user.username = token.username as string;
-        session.user.role = token.role as import("@prisma/client").UserRole;
-        session.user.mustChangePassword = Boolean(token.mustChangePassword);
-        session.user.passwordGateError = Boolean(token.passwordGateError);
-      }
-      return session;
-    },
+    session: async ({ session, token }) => applyAuthSessionClaims(session, token),
   },
 });
