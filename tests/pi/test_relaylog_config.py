@@ -21,7 +21,10 @@ DEMO_TOKEN = "pi-demo-token-change-me"
 
 PRELUDE = textwrap.dedent(
     f"""
-    import json, os, sys, time
+    import json, os, sys, time, signal
+    # Windows hosts lack signal.pause (Pi/Linux only); stub before importing relaylog.
+    if not hasattr(signal, "pause"):
+        signal.pause = lambda: None
     sys.path.insert(0, {ROOT!r})
     sys.path.insert(0, {TESTS_DIR!r})
     import relaylog_stubs
@@ -401,7 +404,8 @@ class DiscoveryTests(RelaylogTestCase):
             relaylog.sleep = lambda seconds: None
             {assign}
             url = relaylog.discover_mes()
-            emit(url=url, calls=relaylog_stubs.calls)
+            emit(url=url, calls=relaylog_stubs.calls,
+                 lifecycle=list(relaylog_stubs.lifecycle))
             """
         proc, result = self.run_relaylog(code, **extra)
         self.assertIsNotNone(result, proc.stdout + proc.stderr)
@@ -420,6 +424,47 @@ class DiscoveryTests(RelaylogTestCase):
         )
         self.assertEqual(result["url"], "http://192.168.1.50:3000")
         self.assertEqual(result["calls"][-1][1], "http://192.168.1.50:3000/api/devices/identify")
+        self.assertEqual(result["lifecycle"], ["browser_create", "cancel", "close"])
+
+    def test_discovery_cancels_browser_before_close_on_exception(self):
+        self.env_file("DEVICE_TOKEN=tok-123\n")
+        code = """
+            relaylog.local_ipv4_networks = lambda: [
+                relaylog.ipaddress.ip_network("192.168.1.0/24", strict=False)
+            ]
+            def boom(seconds):
+                raise RuntimeError("browse failed")
+            relaylog.sleep = boom
+            raised = None
+            try:
+                relaylog.discover_mes()
+            except RuntimeError as error:
+                raised = type(error).__name__
+            emit(raised=raised, lifecycle=list(relaylog_stubs.lifecycle))
+            """
+        proc, result = self.run_relaylog(
+            code,
+            STUB_MDNS=json.dumps({
+                "a._ikigai-mes._tcp.local.": {
+                    "properties": {"product": "ikigai-mes", "instance": "mes-1"},
+                    "addresses": ["192.168.1.50"],
+                    "port": 3000,
+                }
+            }),
+        )
+        self.assertIsNotNone(result, proc.stdout + proc.stderr)
+        self.assertEqual(result["raised"], "RuntimeError")
+        self.assertEqual(result["lifecycle"], ["browser_create", "cancel", "close"])
+
+    def test_discovery_closes_zeroconf_even_if_cancel_raises(self):
+        result = self.discover(
+            {"a._ikigai-mes._tcp.local.": self.service("mes-1", ["192.168.1.50"])},
+            identity={"product": "ikigai-mes", "instance": "mes-1"},
+            STUB_BROWSER_CANCEL_ERROR="cancel failed",
+        )
+        # cancel() raised inside finally, but Zeroconf still closed and discovery continued.
+        self.assertEqual(result["url"], "http://192.168.1.50:3000")
+        self.assertEqual(result["lifecycle"], ["browser_create", "cancel", "close"])
 
     def test_instance_filter_selects_matching_service(self):
         result = self.discover(

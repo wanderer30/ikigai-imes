@@ -57,6 +57,7 @@ describe("toProductionCountErrorResponse", () => {
       [new DeviceAuthError("Device is inactive", 403, "DEVICE_INACTIVE"), 403, "DEVICE_INACTIVE"],
       [new ProductionCountError("Invalid timestamp", 400, "INVALID_INPUT"), 400, "INVALID_INPUT"],
       [new ProductionCountError("historical", 409, "HISTORICAL_DAY"), 409, "HISTORICAL_DAY"],
+      [new ProductionCountError("conflict", 409, "EVENT_ID_CONFLICT"), 409, "EVENT_ID_CONFLICT"],
       [new ProductionCountError("line", 409, "LINE_MISMATCH"), 409, "LINE_MISMATCH"],
       [new ProductionCountError("Board is no longer ACTIVE; refresh and retry", 409, "BOARD_NOT_ACTIVE"), 409, "BOARD_NOT_ACTIVE"],
       [new ProductionCountError("Management Board submission not found", 404, "BOARD_NOT_ACTIVE"), 404, "BOARD_NOT_ACTIVE"],

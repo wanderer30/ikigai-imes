@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import path from "node:path";
 
 export type BonjourLike = {
@@ -53,11 +52,40 @@ export function resolveBonjourConstructor(loaded: unknown): BonjourConstructor {
   );
 }
 
+type NodeRequireLike = (id: string) => unknown;
+
+type NodeModuleBuiltin = {
+  createRequire: (filename: string) => NodeRequireLike;
+};
+
+/**
+ * Obtain Node's CJS require without a static `import { createRequire } from
+ * "node:module"`. Next webpack drops that named import in the instrumentation
+ * server chunk (`void 0`), which threw `TypeError: (void 0) is not a function`
+ * in the packaged client.
+ *
+ * Use `process.getBuiltinModule("module").createRequire` — verified to work in
+ * the packaged Node 22 CommonJS runtime. Do not use `Function("return require")()`:
+ * `require` is module-local, not global, so that path throws ReferenceError.
+ */
+function resolveNodeRequire(): NodeRequireLike {
+  const nodeModule = (
+    process as NodeJS.Process & {
+      getBuiltinModule?: (id: string) => NodeModuleBuiltin | undefined;
+    }
+  ).getBuiltinModule?.("module");
+
+  if (typeof nodeModule?.createRequire !== "function") {
+    throw new TypeError("Unable to obtain Node.js require for bonjour-service");
+  }
+
+  return nodeModule.createRequire(path.join(process.cwd(), "package.json"));
+}
+
 /**
  * Load via Node CJS require from the running app directory so standalone
  * uses app/node_modules and webpack cannot ESM-interop the constructor away.
  */
 export function loadBonjourConstructor(): BonjourConstructor {
-  const nodeRequire = createRequire(path.join(process.cwd(), "package.json"));
-  return resolveBonjourConstructor(nodeRequire("bonjour-service"));
+  return resolveBonjourConstructor(resolveNodeRequire()("bonjour-service"));
 }

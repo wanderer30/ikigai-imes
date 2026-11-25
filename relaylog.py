@@ -1,8 +1,9 @@
 from gpiozero import Button
 from signal import pause
 from time import sleep
-from threading import Thread
+from threading import Event, Thread, current_thread
 from logging.handlers import RotatingFileHandler
+import atexit
 import ipaddress
 import logging
 import os
@@ -118,11 +119,15 @@ DEVICE_TOKEN = config("DEVICE_TOKEN") or ("" if CONFIG_ERROR else LEGACY_DEMO_TO
 USING_LEGACY_TOKEN = DEVICE_TOKEN == LEGACY_DEMO_TOKEN
 
 API_PATH = "/api/devices/production-count"
+HEARTBEAT_PATH = "/api/devices/heartbeat"
 IDENTIFY_PATH = "/api/devices/identify"
+HEARTBEAT_INTERVAL_S = 30
 
 SERVICE_TYPE = "_ikigai-mes._tcp.local."
 
 mes_url = None
+_heartbeat_stop = Event()
+_heartbeat_thread = None
 
 # --------------------------
 # QUEUE + LOG CONFIGURATION
@@ -339,9 +344,10 @@ def discover_mes():
 
     zeroconf = Zeroconf()
     listener = MESListener()
+    browser = None
 
     try:
-        ServiceBrowser(
+        browser = ServiceBrowser(
             zeroconf,
             SERVICE_TYPE,
             listener
@@ -349,7 +355,16 @@ def discover_mes():
 
         sleep(3)
     finally:
-        zeroconf.close()
+        # Always close Zeroconf, even if cancel() raises (FD leak risk otherwise).
+        try:
+            if browser is not None:
+                browser.cancel()
+        except Exception as err:
+            write_log(f"MES DISCOVERY - browser cancel warning: {err}")
+        try:
+            zeroconf.close()
+        except Exception as err:
+            write_log(f"MES DISCOVERY - zeroconf close warning: {err}")
 
     if not listener.services:
         write_log("MES DISCOVERY FAILED - No MES found")
@@ -464,22 +479,147 @@ def post_production_count(base_url, payload):
     return HttpResponse(response.status_code, body if isinstance(body, dict) else None)
 
 
+def post_heartbeat(base_url):
+    """POST presence-only heartbeat. Never touches the offline queue."""
+
+    headers = {
+        "Content-Type": "application/json",
+    }
+    if DEVICE_TOKEN:
+        headers["Authorization"] = f"Bearer {DEVICE_TOKEN}"
+
+    payload = {"deviceCode": DEVICE_CODE}
+
+    try:
+        response = requests.post(
+            f"{base_url}{HEARTBEAT_PATH}",
+            json=payload,
+            headers=headers,
+            timeout=5,
+        )
+    except requests.exceptions.Timeout as error:
+        clear_cached_mes_url("heartbeat timed out")
+        raise TransportError("timeout", "Heartbeat timed out") from error
+    except requests.exceptions.ConnectionError as error:
+        clear_cached_mes_url("heartbeat connection failed")
+        raise TransportError(
+            "connection", f"Heartbeat connection error: {error}"
+        ) from error
+    except requests.exceptions.RequestException as error:
+        raise TransportError(
+            "request", f"Heartbeat request error: {error}"
+        ) from error
+
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+
+    return HttpResponse(response.status_code, body if isinstance(body, dict) else None)
+
+
+def heartbeat_tick(post=post_heartbeat):
+    """
+    One heartbeat attempt using the current discovered URL.
+    Skips when MES is unavailable. Does not touch the production queue.
+    """
+    base_url = current_mes_url()
+    if not base_url:
+        return False
+
+    # Rediscovered URLs must still pass identity; configured MES_URL is trusted.
+    if not MES_URL:
+        if not validate_cached_identity():
+            return False
+        base_url = current_mes_url()
+        if not base_url:
+            return False
+
+    try:
+        response = post(base_url)
+    except TransportError as error:
+        write_log(f"MES HEARTBEAT TRANSPORT - {error}", "WARNING")
+        return False
+    except Exception as error:
+        write_log(f"MES HEARTBEAT ERROR - {error!r}", "ERROR")
+        return False
+
+    if response.status >= 400:
+        write_log(
+            f"MES HEARTBEAT REJECTED - HTTP {response.status}",
+            "WARNING",
+        )
+        return False
+
+    return True
+
+
+def heartbeat_worker(
+    stop_event=None,
+    interval_s=None,
+    post=post_heartbeat,
+):
+    """Daemon loop: heartbeat every interval while MES is known."""
+    stop = stop_event if stop_event is not None else _heartbeat_stop
+    interval = HEARTBEAT_INTERVAL_S if interval_s is None else interval_s
+    while not stop.wait(interval):
+        try:
+            heartbeat_tick(post=post)
+        except Exception as error:
+            write_log(f"MES HEARTBEAT WORKER ERROR - {error!r}", "ERROR")
+
+
+def start_heartbeat(post=post_heartbeat, interval_s=None):
+    """Start the independent heartbeat daemon. Idempotent."""
+    global _heartbeat_thread
+    if _heartbeat_thread is not None and _heartbeat_thread.is_alive():
+        return _heartbeat_thread
+    _heartbeat_stop.clear()
+    thread = Thread(
+        target=heartbeat_worker,
+        name="mes-heartbeat",
+        kwargs={"post": post, "interval_s": interval_s},
+        daemon=True,
+    )
+    thread.start()
+    _heartbeat_thread = thread
+    atexit.register(stop_heartbeat)
+    return thread
+
+
+def stop_heartbeat():
+    """Signal the heartbeat worker to exit and wait briefly."""
+    global _heartbeat_thread
+    _heartbeat_stop.set()
+    thread = _heartbeat_thread
+    if thread is not None and thread.is_alive() and thread is not current_thread():
+        thread.join(timeout=2)
+    _heartbeat_thread = None
+
+
 # --------------------------
 # RUNTIME
 # --------------------------
 
 class Runtime:
 
-    def __init__(self, queue, relay, recorder, worker, clock_probe):
+    def __init__(self, queue, relay, recorder, worker, clock_probe, heartbeat=None):
         self.queue = queue
         self.relay = relay
         self.recorder = recorder
         self.worker = worker
         self.clock_probe = clock_probe
+        self.heartbeat = heartbeat
 
 
-def start_runtime(queue, post=post_production_count, start_discovery=True):
-    """Wire queue, sender, discovery and GPIO. The queue must be initialized."""
+def start_runtime(
+    queue,
+    post=post_production_count,
+    start_discovery=True,
+    start_heartbeat_task=True,
+    heartbeat_post=post_heartbeat,
+):
+    """Wire queue, sender, discovery, heartbeat and GPIO. The queue must be initialized."""
 
     if CONFIG_ERROR:
         raise ConfigError(CONFIG_ERROR)
@@ -522,6 +662,10 @@ def start_runtime(queue, post=post_production_count, start_discovery=True):
             daemon=True
         ).start()
 
+    heartbeat = None
+    if start_heartbeat_task:
+        heartbeat = start_heartbeat(post=heartbeat_post)
+
     # --------------------------
     # RELAY EVENTS
     # --------------------------
@@ -544,7 +688,7 @@ def start_runtime(queue, post=post_production_count, start_discovery=True):
     else:
         write_log("Initial relay state: OFF")
 
-    return Runtime(queue, relay, recorder, worker, clock_probe)
+    return Runtime(queue, relay, recorder, worker, clock_probe, heartbeat=heartbeat)
 
 
 def main():
@@ -589,8 +733,11 @@ def main():
 
     write_log("Monitoring relay and MES API...")
 
-    # Keep program running
-    pause()
+    try:
+        # Keep program running
+        pause()
+    finally:
+        stop_heartbeat()
 
 
 if __name__ == "__main__":

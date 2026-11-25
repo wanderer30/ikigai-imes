@@ -56,7 +56,8 @@ export function createProductionCountDeps(
  * compatibility; the Pi should branch on `code`, not status alone.
  *
  * Retryable: BOARD_NOT_ACTIVE, INTERNAL_ERROR.
- * Permanent for automatic processing: HISTORICAL_DAY, LINE_MISMATCH, INVALID_INPUT.
+ * Permanent for automatic processing: HISTORICAL_DAY, LINE_MISMATCH, INVALID_INPUT,
+ * EVENT_ID_CONFLICT.
  * Configuration: UNAUTHORIZED, DEVICE_INACTIVE.
  */
 export type ProductionCountErrorCode =
@@ -64,6 +65,7 @@ export type ProductionCountErrorCode =
   | "HISTORICAL_DAY"
   | "LINE_MISMATCH"
   | "INVALID_INPUT"
+  | "EVENT_ID_CONFLICT"
   | "UNAUTHORIZED"
   | "DEVICE_INACTIVE"
   | "INTERNAL_ERROR";
@@ -258,6 +260,40 @@ export async function recordProductionCountWith(
     throw new ProductionCountError("Invalid timestamp", 400, "INVALID_INPUT");
   }
 
+  // Idempotency before day/line/board work: identical retries ack as DUPLICATE;
+  // same eventId with a different quantity/timestamp is a permanent conflict.
+  const existing = await deps.db.productionCountEvent.findUnique({
+    where: {
+      deviceId_eventId: {
+        deviceId: device.id,
+        eventId: input.eventId,
+      },
+    },
+  });
+
+  if (existing) {
+    const sameQuantity = existing.quantity === input.quantity;
+    const sameTimestamp =
+      existing.occurredAt.getTime() === occurredAt.getTime();
+    if (!sameQuantity || !sameTimestamp) {
+      throw new ProductionCountError(
+        `eventId ${input.eventId} was already accepted with a different quantity or timestamp`,
+        409,
+        "EVENT_ID_CONFLICT",
+      );
+    }
+    return {
+      success: true,
+      duplicate: true,
+      code: "DUPLICATE",
+      eventId: input.eventId,
+      acceptedQuantity: existing.acceptedQuantity,
+      slotLabel: existing.slotLabel,
+      submissionId: existing.submissionId,
+      productionDayKey: existing.productionDayKey,
+    };
+  }
+
   const productionDayKey = getProductionDayKey(occurredAt);
   const currentDayKey = getProductionDayKey(deps.now());
   if (productionDayKey !== currentDayKey) {
@@ -289,28 +325,6 @@ export async function recordProductionCountWith(
         "LINE_MISMATCH",
       );
     }
-  }
-
-  const existing = await deps.db.productionCountEvent.findUnique({
-    where: {
-      deviceId_eventId: {
-        deviceId: device.id,
-        eventId: input.eventId,
-      },
-    },
-  });
-
-  if (existing) {
-    return {
-      success: true,
-      duplicate: true,
-      code: "DUPLICATE",
-      eventId: input.eventId,
-      acceptedQuantity: existing.acceptedQuantity,
-      slotLabel: existing.slotLabel,
-      submissionId: existing.submissionId,
-      productionDayKey: existing.productionDayKey,
-    };
   }
 
   const shift1Slots = SHIFT_1_SLOTS as readonly string[];
@@ -470,6 +484,16 @@ export async function recordProductionCountWith(
         },
       });
       if (raced) {
+        const sameQuantity = raced.quantity === input.quantity;
+        const sameTimestamp =
+          raced.occurredAt.getTime() === occurredAt.getTime();
+        if (!sameQuantity || !sameTimestamp) {
+          throw new ProductionCountError(
+            `eventId ${input.eventId} was already accepted with a different quantity or timestamp`,
+            409,
+            "EVENT_ID_CONFLICT",
+          );
+        }
         return {
           success: true,
           duplicate: true,

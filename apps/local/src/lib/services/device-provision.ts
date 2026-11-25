@@ -1,8 +1,28 @@
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 
 /** Default Raspberry Pi identity for local seed and packaged first-launch. */
 export const PACKAGED_DEVICE_CODE = "PI-LINE-01";
 export const PACKAGED_DEVICE_NAME = "Demo Line 01 Raspberry Pi";
+
+export const DEVICE_TOKEN_BCRYPT_COST = 12;
+
+/** Cryptographically random plaintext token for a Pi Bearer credential. */
+export function generateDevicePlaintextToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/** bcrypt hash for a device token (cost 12 in production paths). */
+export async function hashDeviceToken(
+  plaintextToken: string,
+  cost: number = DEVICE_TOKEN_BCRYPT_COST,
+): Promise<string> {
+  const token = plaintextToken.trim();
+  if (!token) {
+    throw new Error("Device token is empty");
+  }
+  return bcrypt.hash(token, cost);
+}
 
 export type DeviceProvisionOwner = {
   id: string;
@@ -139,8 +159,6 @@ export async function deviceTokenMatches(
 ): Promise<boolean> {
   return bcrypt.compare(plaintextToken, tokenHash);
 }
-
-export const DEVICE_TOKEN_BCRYPT_COST = 12;
 
 export type DeviceTokenRow = {
   id: string;

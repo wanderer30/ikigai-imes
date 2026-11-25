@@ -282,18 +282,77 @@ describe("recordProductionCount — accept and duplicate", () => {
     assert.equal(state.transactions, 1);
   });
 
-  it("rejects a previously accepted eventId after the 06:00 rollover as HISTORICAL_DAY", async () => {
+  it("returns DUPLICATE for a previously accepted eventId after the 06:00 rollover", async () => {
     const { send, actual, state } = createWorld();
     await send("evt-1");
     const ensureBefore = state.ensureCalls;
+    const eventBefore = { ...state.events[0]! };
 
     state.now = DAY2_0700;
-    await rejectsWithCode(send("evt-1"), 409, "HISTORICAL_DAY");
+    const retry = await send("evt-1");
 
-    assert.equal(state.ensureCalls, ensureBefore, "historical day must not touch boards");
+    assert.equal(retry.success, true);
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.code, "DUPLICATE");
+    assert.equal(state.ensureCalls, ensureBefore, "duplicate must not touch boards");
     assert.equal(state.transactions, 1);
     assert.equal(actual(DAY1_SLOT), "1");
     assert.equal(state.events.length, 1);
+    assert.deepEqual(state.events[0], eventBefore);
+  });
+
+  it("rejects EVENT_ID_CONFLICT when the same eventId retries with a different quantity", async () => {
+    const { deps, actual, state } = createWorld();
+    await recordProductionCountWith(
+      deps,
+      { deviceCode: DEVICE_CODE, eventId: "evt-1", quantity: 1, timestamp: DAY1_0830 },
+      TOKEN,
+    );
+    const eventBefore = { ...state.events[0]! };
+
+    await rejectsWithCode(
+      recordProductionCountWith(
+        deps,
+        { deviceCode: DEVICE_CODE, eventId: "evt-1", quantity: 2, timestamp: DAY1_0830 },
+        TOKEN,
+      ),
+      409,
+      "EVENT_ID_CONFLICT",
+    );
+
+    assert.equal(actual(DAY1_SLOT), "1");
+    assert.equal(state.events.length, 1);
+    assert.deepEqual(state.events[0], eventBefore);
+    assert.equal(state.transactions, 1);
+  });
+
+  it("rejects EVENT_ID_CONFLICT when the same eventId retries with a different timestamp", async () => {
+    const { deps, actual, state } = createWorld();
+    await recordProductionCountWith(
+      deps,
+      { deviceCode: DEVICE_CODE, eventId: "evt-1", quantity: 1, timestamp: DAY1_0830 },
+      TOKEN,
+    );
+    const eventBefore = { ...state.events[0]! };
+
+    await rejectsWithCode(
+      recordProductionCountWith(
+        deps,
+        {
+          deviceCode: DEVICE_CODE,
+          eventId: "evt-1",
+          quantity: 1,
+          timestamp: "2026-09-19T08:45:00+08:00",
+        },
+        TOKEN,
+      ),
+      409,
+      "EVENT_ID_CONFLICT",
+    );
+
+    assert.equal(actual(DAY1_SLOT), "1");
+    assert.equal(state.events.length, 1);
+    assert.deepEqual(state.events[0], eventBefore);
   });
 
   it("still rejects a NEW event from the previous production day as HISTORICAL_DAY", async () => {
@@ -356,6 +415,62 @@ describe("recordProductionCount — simultaneous submissions", () => {
     await Promise.all([send("evt-a"), send("evt-b"), send("evt-c")]);
     assert.equal(state.events.length, 3);
     assert.equal(actual(DAY1_SLOT), "3");
+  });
+
+  it("on P2002 race, mismatched quantity yields EVENT_ID_CONFLICT without mutating the winner", async () => {
+    const { deps, state, actual } = createWorld();
+    const winner: FakeEvent = {
+      deviceId: "device-1",
+      eventId: "evt-1",
+      quantity: 1,
+      acceptedQuantity: 1,
+      slotLabel: DAY1_SLOT,
+      submissionId: "board-1",
+      productionDayKey: "2026-09-19",
+      occurredAt: new Date(DAY1_0830),
+    };
+    state.events.push(winner);
+    state.board.values.set(
+      `f:${getSlotFieldLabel(DAY1_SLOT, "Actual Quantity")}`,
+      "1",
+    );
+    const eventBefore = { ...winner };
+    const backup = [...state.events];
+
+    // Pre-TX lookup misses (race); restore the winner before create so P2002 fires.
+    let lookups = 0;
+    state.beforeEventLookup = async () => {
+      lookups++;
+      if (lookups === 1) {
+        state.events.length = 0;
+      }
+    };
+    const ensure = deps.ensureActiveManagementBoard;
+    deps.ensureActiveManagementBoard = (async (...args) => {
+      state.events.length = 0;
+      state.events.push(...backup);
+      return ensure(...args);
+    }) as typeof ensure;
+
+    await rejectsWithCode(
+      recordProductionCountWith(
+        deps,
+        {
+          deviceCode: DEVICE_CODE,
+          eventId: "evt-1",
+          quantity: 2,
+          timestamp: DAY1_0830,
+        },
+        TOKEN,
+      ),
+      409,
+      "EVENT_ID_CONFLICT",
+    );
+
+    assert.equal(actual(DAY1_SLOT), "1");
+    assert.equal(state.events.length, 1);
+    assert.deepEqual(state.events[0], eventBefore);
+    assert.equal(state.auditCalls, 0);
   });
 });
 

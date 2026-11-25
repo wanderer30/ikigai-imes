@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
@@ -12,6 +11,21 @@ class FakeBonjour {
     return { stop() {} };
   }
   destroy() {}
+}
+
+function requireBonjourServiceExport(): unknown {
+  const nodeModule = (
+    process as NodeJS.Process & {
+      getBuiltinModule?: (id: string) => {
+        createRequire: (filename: string) => (id: string) => unknown;
+      };
+    }
+  ).getBuiltinModule?.("module");
+
+  assert.equal(typeof nodeModule?.createRequire, "function");
+  return nodeModule!.createRequire(path.join(process.cwd(), "package.json"))(
+    "bonjour-service",
+  );
 }
 
 describe("resolveBonjourConstructor", () => {
@@ -58,9 +72,8 @@ describe("loadBonjourConstructor", () => {
     instance.destroy();
   });
 
-  it("matches Node require() of bonjour-service (export=)", () => {
-    const nodeRequire = createRequire(path.join(process.cwd(), "package.json"));
-    const cjs = nodeRequire("bonjour-service") as unknown;
+  it("matches getBuiltinModule createRequire of bonjour-service (export=)", () => {
+    const cjs = requireBonjourServiceExport();
     assert.equal(typeof cjs, "function");
     assert.equal(loadBonjourConstructor(), resolveBonjourConstructor(cjs));
   });

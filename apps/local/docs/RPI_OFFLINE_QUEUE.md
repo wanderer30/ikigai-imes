@@ -27,10 +27,12 @@ Files (repo root, deployed together into the same directory on the Pi):
 | 409 with `duplicate: true` | acked (already counted) |
 | `BOARD_NOT_ACTIVE`, `INTERNAL_ERROR`, connection error, timeout, 429, 5xx | stays pending, retried |
 | `UNAUTHORIZED`, `DEVICE_INACTIVE` (or bare 401/403) | stays pending, `CRITICAL` log once, retried every 5 min |
-| `HISTORICAL_DAY`, `LINE_MISMATCH`, `INVALID_INPUT` | rejected, kept for review, never resent |
+| `HISTORICAL_DAY`, `LINE_MISMATCH`, `INVALID_INPUT`, `EVENT_ID_CONFLICT` | rejected, kept for review, never resent |
 | anything else | stays pending, retried |
 
 Late counts keep their original timestamp. The MES decides; the Pi never rewrites the timestamp or targets an archived board.
+
+Production client deploy (package, license, Devices UI, common Pi bundle) is summarized in [RPI_INTEGRATION.md §14](./RPI_INTEGRATION.md#14-production-deployment-procedure-client-pc--one-or-more-pis).
 
 ### MES version requirement
 

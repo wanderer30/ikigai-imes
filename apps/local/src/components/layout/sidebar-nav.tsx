@@ -7,6 +7,7 @@ import {
   BarChart2,
   ClipboardList,
   ClipboardPen,
+  Cpu,
   Factory,
   LayoutDashboard,
   LogOut,
@@ -99,6 +100,13 @@ const adminNavItems: NavItemConfig[] = [
     icon: Users,
     roles: [UserRole.ADMIN],
     activePatterns: [/^\/users/],
+  },
+  {
+    label: "Devices",
+    href: "/devices",
+    icon: Cpu,
+    roles: [UserRole.ADMIN],
+    activePatterns: [/^\/devices/],
   },
   {
     label: "Audit Log",

@@ -78,19 +78,28 @@ class FakeInfo:
         return list(self._addresses)
 
 
+lifecycle = []
+
+
 class FakeZeroconf:
     def get_service_info(self, service_type, name):
         spec = _services().get(name)
         return FakeInfo(spec) if spec else None
 
     def close(self):
-        pass
+        lifecycle.append("close")
 
 
 class FakeServiceBrowser:
     def __init__(self, zeroconf, service_type, listener):
+        lifecycle.append("browser_create")
         for name in _services():
             listener.add_service(zeroconf, service_type, name)
+
+    def cancel(self):
+        lifecycle.append("cancel")
+        if os.environ.get("STUB_BROWSER_CANCEL_ERROR"):
+            raise RuntimeError(os.environ["STUB_BROWSER_CANCEL_ERROR"])
 
 
 class FakeServiceListener:

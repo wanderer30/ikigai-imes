@@ -121,7 +121,12 @@ class ClassificationTests(unittest.TestCase):
         self.check(HttpResponse(403, None), AUTH_WAIT)
 
     def test_permanent_codes_reject(self):
-        for code in ("HISTORICAL_DAY", "LINE_MISMATCH", "INVALID_INPUT"):
+        for code in (
+            "HISTORICAL_DAY",
+            "LINE_MISMATCH",
+            "INVALID_INPUT",
+            "EVENT_ID_CONFLICT",
+        ):
             outcome = self.check(r(409 if code != "INVALID_INPUT" else 400,
                                    success=False, code=code, error=f"{code} message"),
                                  REJECT, code)
