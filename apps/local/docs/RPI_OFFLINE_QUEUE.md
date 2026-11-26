@@ -55,15 +55,16 @@ A response without `"code"` means the MES is too old. `"code":"UNAUTHORIZED"` me
 
 Environment variables, else `/etc/ikigai-mes/relaylog.env` (`KEY=VALUE` lines; path overridable with `MES_ENV_FILE`).
 
-- **No env file at the default path:** unset values fall back to the previous built-in defaults (demo token, with a warning), so an unconfigured Pi behaves as before.
-- **Env file exists but cannot be read or parsed**, or `MES_ENV_FILE` names a missing file: the script logs `CONFIG ERROR` and exits with code 4 instead of falling back to demo credentials. The message names the file and line, never the values.
+- **`DEVICE_TOKEN` is required.** Every Pi must use its own provisioned device token from iMES Devices (register or rotate). There is no built-in demo token.
+- **Missing or empty `DEVICE_TOKEN`:** the script logs `CONFIG ERROR` and exits with code 4 before opening the offline queue or touching GPIO.
+- **Env file exists but cannot be read or parsed**, or `MES_ENV_FILE` names a missing file: the script logs `CONFIG ERROR` and exits with code 4. The message names the file and line, never the values.
 
 > **Comments must be on their own line.** An inline comment after a value (`MES_INSTANCE=mes-abc  # note`) is refused with `CONFIG ERROR`, because it would otherwise become part of the value. A `#` inside a value with no space before it (`abc#def`) is allowed.
 
 | Key | Default |
 |---|---|
 | `DEVICE_CODE` | `PI-LINE-01` |
-| `DEVICE_TOKEN` | built-in demo token (a warning is logged) |
+| `DEVICE_TOKEN` | **required** — no default; missing/empty → exit 4 |
 | `MES_URL` | empty → mDNS discovery |
 | `MES_INSTANCE` | empty |
 | `MES_QUEUE_DB` | `/var/lib/ikigai-mes/pending_events.db` |

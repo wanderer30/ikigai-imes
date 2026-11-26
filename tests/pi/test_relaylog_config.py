@@ -17,7 +17,8 @@ import unittest
 TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
 ROOT = os.path.abspath(os.path.join(TESTS_DIR, "..", ".."))
 DEFAULT_ENV_FILE = "/etc/ikigai-mes/relaylog.env"
-DEMO_TOKEN = "pi-demo-token-change-me"
+# Former hardcoded demo token — must never appear in logs after removal.
+FORMER_DEMO_TOKEN = "pi-demo-token-change-me"
 
 PRELUDE = textwrap.dedent(
     f"""
@@ -43,7 +44,6 @@ CONFIG_SNAPSHOT = textwrap.dedent(
         mes_instance=relaylog.MES_INSTANCE,
         mes_url=relaylog.MES_URL,
         token=relaylog.DEVICE_TOKEN,
-        legacy=relaylog.USING_LEGACY_TOKEN,
     )
     """
 )
@@ -129,7 +129,6 @@ class EnvFileTests(RelaylogTestCase):
         self.assertEqual(config["device_code"], "PI-LINE-02")
         self.assertEqual(config["mes_instance"], "mes-abc")
         self.assertEqual(config["token"], "tok-123")
-        self.assertFalse(config["legacy"])
 
     def test_environment_overrides_file(self):
         self.env_file("DEVICE_TOKEN=from-file\nDEVICE_CODE=PI-FILE\n")
@@ -144,32 +143,30 @@ class EnvFileTests(RelaylogTestCase):
         self.assertEqual(config["token"], "abc#def")
 
     @unittest.skipIf(os.path.exists(DEFAULT_ENV_FILE), "default env file present on this host")
-    def test_absent_default_file_keeps_demo_fallback(self):
+    def test_absent_default_file_leaves_token_empty(self):
         config = self.config()
         self.assertIsNone(config["config_error"])
         self.assertEqual(config["device_code"], "PI-LINE-01")
-        self.assertEqual(config["token"], DEMO_TOKEN)
-        self.assertTrue(config["legacy"])
+        self.assertEqual(config["token"], "")
 
     def assert_refused(self, config, *fragments):
         self.assertIsNotNone(config["config_error"])
         for fragment in fragments:
             self.assertIn(fragment, config["config_error"])
         self.assertEqual(config["token"], "")
-        self.assertFalse(config["legacy"])
 
-    def test_missing_explicit_file_does_not_use_demo_credentials(self):
+    def test_missing_explicit_file_does_not_invent_credentials(self):
         self.env["MES_ENV_FILE"] = os.path.join(self.tmp, "typo.env")
         self.assert_refused(self.config(), "does not exist")
 
-    def test_unreadable_file_path_does_not_use_demo_credentials(self):
+    def test_unreadable_file_path_does_not_invent_credentials(self):
         path = os.path.join(self.tmp, "is-a-directory.env")
         os.makedirs(path)
         self.env["MES_ENV_FILE"] = path
         self.assert_refused(self.config(), "Cannot read environment file")
 
     @unittest.skipUnless(os.name == "posix" and not is_root(), "needs a non-root POSIX user")
-    def test_permission_denied_does_not_use_demo_credentials(self):
+    def test_permission_denied_does_not_invent_credentials(self):
         path = self.env_file("DEVICE_TOKEN=secret-in-file\n")
         os.chmod(path, 0o000)
         config = self.config()
@@ -207,12 +204,45 @@ class StartupRefusalTests(RelaylogTestCase):
         output = proc.stdout + proc.stderr + self.read_log()
         self.assertEqual(proc.returncode, 4, output)
         self.assertIn("CONFIG ERROR", output)
-        self.assertIn("refusing to fall back to demo credentials", output)
+        self.assertIn("fix the environment file", output)
         self.assertNotIn("supersecret-xyz", output)
-        self.assertNotIn(DEMO_TOKEN, output)
+        self.assertNotIn(FORMER_DEMO_TOKEN, output)
         self.assertNotIn("GPIO must not be touched", output)
         self.assertFalse(os.path.exists(self.queue_db))
         self.assertIn("CRITICAL", self.read_log())
+
+    def assert_token_startup_refused(self, proc, *forbidden_secrets):
+        output = proc.stdout + proc.stderr + self.read_log()
+        self.assertEqual(proc.returncode, 4, output)
+        self.assertIn("CONFIG ERROR", output)
+        self.assertIn("DEVICE_TOKEN", output)
+        self.assertIn("STOPPING", output)
+        self.assertNotIn("GPIO must not be touched", output)
+        self.assertFalse(os.path.exists(self.queue_db))
+        self.assertIn("CRITICAL", self.read_log())
+        self.assertNotIn(FORMER_DEMO_TOKEN, output)
+        for secret in forbidden_secrets:
+            self.assertNotIn(secret, output)
+
+    @unittest.skipIf(os.path.exists(DEFAULT_ENV_FILE), "default env file present on this host")
+    def test_main_exits_when_device_token_missing_no_env_file(self):
+        proc, _ = self.run_relaylog("relaylog.main()", STUB_GPIO_FORBIDDEN="1")
+        self.assert_token_startup_refused(proc)
+
+    def test_main_exits_when_device_token_missing_from_env_file(self):
+        self.env_file("DEVICE_CODE=PI-LINE-01\nMES_URL=http://mes.test:3000\n")
+        proc, _ = self.run_relaylog("relaylog.main()", STUB_GPIO_FORBIDDEN="1")
+        self.assert_token_startup_refused(proc)
+
+    def test_main_exits_when_device_token_empty(self):
+        self.env_file("DEVICE_CODE=PI-LINE-01\nDEVICE_TOKEN=\n")
+        proc, _ = self.run_relaylog("relaylog.main()", STUB_GPIO_FORBIDDEN="1")
+        self.assert_token_startup_refused(proc)
+
+    def test_main_exits_when_device_token_whitespace_only(self):
+        self.env_file('DEVICE_TOKEN="   "\n')
+        proc, _ = self.run_relaylog("relaylog.main()", STUB_GPIO_FORBIDDEN="1")
+        self.assert_token_startup_refused(proc)
 
     def test_start_runtime_refuses_on_config_error(self):
         self.env["MES_ENV_FILE"] = os.path.join(self.tmp, "missing.env")

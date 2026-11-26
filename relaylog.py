@@ -34,9 +34,10 @@ from pi_mes_delivery import (
 # Values come from the environment, then from an optional env file
 # (MES_ENV_FILE, default /etc/ikigai-mes/relaylog.env, KEY=VALUE lines,
 # comments only on their own lines).
-# Only when the default env file is absent do unset values fall back to the
-# original demo defaults. An env file that exists but cannot be read or parsed,
-# or an explicitly configured MES_ENV_FILE that is missing, stops the script.
+# DEVICE_TOKEN must be set explicitly (env or env file); there is no built-in
+# demo token. An env file that exists but cannot be read or parsed, an
+# explicitly configured MES_ENV_FILE that is missing, or a missing/empty
+# DEVICE_TOKEN stops the script before queue or GPIO start.
 
 DEFAULT_ENV_FILE = "/etc/ikigai-mes/relaylog.env"
 _EXPLICIT_ENV_FILE = os.environ.get("MES_ENV_FILE", "").strip()
@@ -100,8 +101,6 @@ def config(name, default=""):
     return value.strip()
 
 
-LEGACY_DEMO_TOKEN = "pi-demo-token-change-me"
-
 # --------------------------
 # GPIO CONFIGURATION
 # --------------------------
@@ -115,8 +114,7 @@ RELAY_PIN = 17
 MES_URL = config("MES_URL").rstrip("/")
 MES_INSTANCE = config("MES_INSTANCE")
 DEVICE_CODE = config("DEVICE_CODE", "PI-LINE-01") or "PI-LINE-01"
-DEVICE_TOKEN = config("DEVICE_TOKEN") or ("" if CONFIG_ERROR else LEGACY_DEMO_TOKEN)
-USING_LEGACY_TOKEN = DEVICE_TOKEN == LEGACY_DEMO_TOKEN
+DEVICE_TOKEN = config("DEVICE_TOKEN")
 
 API_PATH = "/api/devices/production-count"
 HEARTBEAT_PATH = "/api/devices/heartbeat"
@@ -698,18 +696,24 @@ def main():
     if CONFIG_ERROR:
         write_log(f"CONFIG ERROR - {CONFIG_ERROR}", "CRITICAL")
         write_log(
-            "STOPPING - refusing to fall back to demo credentials. Fix the "
-            "file (readable by this user, KEY=VALUE lines) and restart.",
+            "STOPPING - fix the environment file (readable by this user, "
+            "KEY=VALUE lines) and restart.",
             "CRITICAL",
         )
         sys.exit(4)
 
-    if USING_LEGACY_TOKEN:
+    if not DEVICE_TOKEN:
         write_log(
-            "DEVICE_TOKEN not configured; using the built-in demo token. "
-            f"Set DEVICE_TOKEN in {ENV_FILE} or the environment.",
-            "WARNING",
+            "CONFIG ERROR - DEVICE_TOKEN is missing or empty. Set a "
+            f"provisioned device token in {ENV_FILE} or the environment.",
+            "CRITICAL",
         )
+        write_log(
+            "STOPPING - every Pi requires its own DEVICE_TOKEN; refusing to "
+            "start without credentials.",
+            "CRITICAL",
+        )
+        sys.exit(4)
 
     queue = OfflineQueue(QUEUE_DB)
 
